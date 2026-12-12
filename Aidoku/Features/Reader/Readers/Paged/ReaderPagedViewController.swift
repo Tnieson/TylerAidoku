@@ -38,11 +38,9 @@ class ReaderPagedViewController: BaseObservingViewController {
         usesDoublePages && readingMode != .vertical && view.bounds.width > view.bounds.height
     }
 
-    private lazy var blankCenterSpinePage: UIViewController = {
-        let controller = UIViewController()
-        controller.view.backgroundColor = .clear
-        return controller
-    }()
+    private func makeBlankCenterSpinePage(adjacentTo index: Int) -> UIViewController {
+        ReaderCenterSpineBlankPageViewController(adjacentPageIndex: index)
+    }
 
     private var pageOffsetKey: String {
         "Reader.pagedPageOffset.\(viewModel.manga.identifier)"
@@ -462,10 +460,8 @@ extension ReaderPagedViewController {
         let leftIndex = readingMode == .rtl ? logicalIndex + 1 : logicalIndex
         let rightIndex = readingMode == .rtl ? logicalIndex : logicalIndex + 1
 
-        func controller(at index: Int) -> UIViewController {
-            guard pageViewControllers.indices.contains(index) else {
-                return blankCenterSpinePage
-            }
+        func controller(at index: Int) -> UIViewController? {
+            guard pageViewControllers.indices.contains(index) else { return nil }
             return pageViewControllers[index]
         }
 
@@ -475,13 +471,16 @@ extension ReaderPagedViewController {
             && canDisplayAsDoublePage(page + 1)
 
         let pair: [UIViewController]
-        if shouldShowSpread {
-            pair = [controller(at: leftIndex), controller(at: rightIndex)]
-        } else {
-            let currentPageController = controller(at: logicalIndex)
+        if shouldShowSpread, let left = controller(at: leftIndex), let right = controller(at: rightIndex) {
+            pair = [left, right]
+        } else if let currentPageController = controller(at: logicalIndex) {
+            let blank = makeBlankCenterSpinePage(adjacentTo: logicalIndex)
             pair = readingMode == .rtl
-                ? [blankCenterSpinePage, currentPageController]
-                : [currentPageController, blankCenterSpinePage]
+                ? [blank, currentPageController]
+                : [currentPageController, blank]
+        } else {
+            let blank = makeBlankCenterSpinePage(adjacentTo: logicalIndex)
+            pair = [blank, blank]
         }
         configureCenterSpineZoom(for: pair)
         return pair
@@ -1289,6 +1288,9 @@ extension ReaderPagedViewController: UIPageViewControllerDataSource {
     }
 
     func getPageController(after viewController: UIViewController) -> UIViewController? {
+        if let blank = viewController as? ReaderCenterSpineBlankPageViewController {
+            return pageViewControllers[safe: blank.adjacentPageIndex + 1]
+        }
         guard let currentIndex = getIndex(of: viewController, pos: .second) else {
             return nil
         }
@@ -1316,6 +1318,9 @@ extension ReaderPagedViewController: UIPageViewControllerDataSource {
     }
 
     func getPageController(before viewController: UIViewController) -> UIViewController? {
+        if let blank = viewController as? ReaderCenterSpineBlankPageViewController {
+            return pageViewControllers[safe: blank.adjacentPageIndex + 1]
+        }
         guard let currentIndex = getIndex(of: viewController, pos: .first) else {
             return nil
         }
@@ -1574,6 +1579,20 @@ extension ReaderPagedViewController: UIContextMenuInteractionDelegate {
             return pageViewController.page?.language
         }
         return nil
+    }
+}
+
+private final class ReaderCenterSpineBlankPageViewController: UIViewController {
+    let adjacentPageIndex: Int
+
+    init(adjacentPageIndex: Int) {
+        self.adjacentPageIndex = adjacentPageIndex
+        super.init(nibName: nil, bundle: nil)
+        view.backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 }
 
