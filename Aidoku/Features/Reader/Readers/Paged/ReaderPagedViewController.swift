@@ -93,11 +93,11 @@ class ReaderPagedViewController: BaseObservingViewController {
     }
 
     override func configure() {
+        updatePageLayout()
+        pageViewController.isDoubleSided = usesCenterSpine
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
-
-        updatePageLayout()
     }
 
     override func observe() {
