@@ -1230,7 +1230,10 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
     ) -> UIPageViewController.SpineLocation {
         let shouldUseCenterSpine = usesDoublePages && readingMode != .vertical && orientation.isLandscape
         pageViewController.isDoubleSided = shouldUseCenterSpine
-        guard !pageViewControllers.isEmpty else { return .min }
+        guard !pageViewControllers.isEmpty else {
+            pageViewController.isDoubleSided = false
+            return .min
+        }
         let page = max(0, min(currentPage, displayPageCount + 1))
         if shouldUseCenterSpine {
             pageViewController.setViewControllers(
