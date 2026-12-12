@@ -469,7 +469,20 @@ extension ReaderPagedViewController {
             return pageViewControllers[index]
         }
 
-        let pair = [controller(at: leftIndex), controller(at: rightIndex)]
+        let shouldShowSpread = page >= 1
+            && page < displayPageCount
+            && canDisplayAsDoublePage(page)
+            && canDisplayAsDoublePage(page + 1)
+
+        let pair: [UIViewController]
+        if shouldShowSpread {
+            pair = [controller(at: leftIndex), controller(at: rightIndex)]
+        } else {
+            let currentPageController = controller(at: logicalIndex)
+            pair = readingMode == .rtl
+                ? [blankCenterSpinePage, currentPageController]
+                : [currentPageController, blankCenterSpinePage]
+        }
         configureCenterSpineZoom(for: pair)
         return pair
     }
@@ -686,12 +699,16 @@ extension ReaderPagedViewController {
     }
 
     private func handleAspectRatioUpdate(from source: ReaderPageViewController) {
-        guard
-            usesDoublePages,
-            !isTransitioning,
-            let doubleVC = pageViewController.viewControllers?.first as? ReaderDoublePageViewController,
-            doubleVC.firstPageController == source || doubleVC.secondPageController == source
-        else { return }
+        guard usesDoublePages, !isTransitioning else { return }
+
+        if usesCenterSpine {
+            guard pageViewController.viewControllers?.contains(source) == true else { return }
+        } else {
+            guard
+                let doubleVC = pageViewController.viewControllers?.first as? ReaderDoublePageViewController,
+                doubleVC.firstPageController == source || doubleVC.secondPageController == source
+            else { return }
+        }
 
         if splitWideImages && source.isWideImage { return }
 
@@ -1093,7 +1110,7 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
             }
         }
 
-        guard completed, pagesToPreload > 0 else { return }
+        guard completed else { return }
         let visibleControllers = pageViewController.viewControllers ?? []
         let currentVisibleController: UIViewController?
         let currentPosition: PagePosition
@@ -1150,7 +1167,22 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
                 if let key = splitPageCacheKey {
                     saveSplitPosition(for: key, page: actualPage, offset: splitIndex(for: currentPage, actualPageIndex: actualPage))
                 }
-                if usesDoublePages {
+                if usesCenterSpine {
+                    let visibleActualPages = (pageViewController.viewControllers ?? [])
+                        .compactMap { $0 as? ReaderPageViewController }
+                        .compactMap { controller -> Int? in
+                            guard
+                                let index = pageViewControllers.firstIndex(of: controller),
+                                case .page = controller.type
+                            else { return nil }
+                            return actualPageIndex(from: pageIndex(from: index))
+                        }
+                    if let first = visibleActualPages.min(), let last = visibleActualPages.max(), first != last {
+                        delegate?.setCurrentPages(first...last)
+                    } else {
+                        delegate?.setCurrentPage(visibleActualPages.first ?? actualPage, position: nil)
+                    }
+                } else if usesDoublePages {
                     delegate?.setCurrentPages(actualPage...min(actualPage + 1, viewModel.pages.count))
                 } else {
                     delegate?.setCurrentPage(actualPage, position: nil)
