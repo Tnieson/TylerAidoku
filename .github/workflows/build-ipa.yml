@@ -1,0 +1,31 @@
+name: Build Aidoku IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Get commit SHA
+        id: commitinfo
+        run: echo "sha_short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned iOS archive
+        run: xcodebuild -scheme "Aidoku" -configuration Release archive -archivePath build/Aidoku.xcarchive -skipPackagePluginValidation CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -r build/Aidoku.xcarchive/Products/Applications/Aidoku.app Payload
+          zip -r "Aidoku-iOS-${{ steps.commitinfo.outputs.sha_short }}.ipa" Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aidoku-iOS-${{ steps.commitinfo.outputs.sha_short }}
+          path: Aidoku-iOS-${{ steps.commitinfo.outputs.sha_short }}.ipa
+          if-no-files-found: error
