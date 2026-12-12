@@ -961,17 +961,17 @@ extension ReaderPagedViewController {
 extension ReaderPagedViewController: ReaderReaderDelegate {
     func moveLeft() {
         guard !isTransitioning else { return }
+        let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
+        if usesCenterSpine {
+            let targetPage = currentPage + (readingMode == .rtl ? 1 : -1)
+            guard (0...displayPageCount + 1).contains(targetPage) else { return }
+            move(toPage: targetPage, animated: animated)
+            return
+        }
         if
             let currentViewController = pageViewController.viewControllers?.first,
             let targetViewController = pageViewController(pageViewController, viewControllerBefore: currentViewController)
         {
-            let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
-            if usesCenterSpine {
-                let targetPage = currentPage + (readingMode == .rtl ? 1 : -1)
-                guard (0...displayPageCount + 1).contains(targetPage) else { return }
-                move(toPage: targetPage, animated: animated)
-                return
-            }
             isTransitioning = true
             pageViewController.setViewControllers(
                 [targetViewController],
@@ -990,17 +990,17 @@ extension ReaderPagedViewController: ReaderReaderDelegate {
 
     func moveRight() {
         guard !isTransitioning else { return }
+        let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
+        if usesCenterSpine {
+            let targetPage = currentPage + (readingMode == .rtl ? -1 : 1)
+            guard (0...displayPageCount + 1).contains(targetPage) else { return }
+            move(toPage: targetPage, animated: animated)
+            return
+        }
         if
             let currentViewController = pageViewController.viewControllers?.last,
             let targetViewController = pageViewController(pageViewController, viewControllerAfter: currentViewController)
         {
-            let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
-            if usesCenterSpine {
-                let position: PagePosition = readingMode == .rtl ? .second : .first
-                guard let index = getIndex(of: targetViewController, pos: position) else { return }
-                move(toPage: pageIndex(from: index), animated: animated)
-                return
-            }
             isTransitioning = true
             pageViewController.setViewControllers(
                 [targetViewController],
