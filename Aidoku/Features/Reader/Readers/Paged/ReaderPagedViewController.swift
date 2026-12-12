@@ -388,6 +388,9 @@ extension ReaderPagedViewController {
             pageViewController.isDoubleSided = true
         } else {
             pageViewController.isDoubleSided = false
+            for pageController in pageViewControllers {
+                pageController.zoomView?.onViewportChanged = nil
+            }
             var targetViewController: UIViewController = pageViewControllers[vcIndex]
             let lastContentIndex = pageViewControllers.count - (nextChapter != nil ? 1 : 0) - 1
 
@@ -1227,8 +1230,8 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
     ) -> UIPageViewController.SpineLocation {
         let shouldUseCenterSpine = usesDoublePages && readingMode != .vertical && orientation.isLandscape
         pageViewController.isDoubleSided = shouldUseCenterSpine
+        let page = max(0, min(currentPage, displayPageCount + 1))
         if shouldUseCenterSpine {
-            let page = max(0, min(currentPage, displayPageCount + 1))
             pageViewController.setViewControllers(
                 centerSpineControllers(for: page),
                 direction: .forward,
@@ -1236,6 +1239,12 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
             )
             return .mid
         }
+
+        pageViewController.setViewControllers(
+            [pageViewControllers[page + (previousChapter != nil ? 1 : 0)]],
+            direction: .forward,
+            animated: false
+        )
         return .min
     }
 
