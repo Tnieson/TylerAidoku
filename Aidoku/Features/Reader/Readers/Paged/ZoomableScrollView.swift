@@ -23,6 +23,12 @@ class ZoomableScrollView: UIScrollView {
         }
     }
 
+    var pageCurlGestureMode = false {
+        didSet {
+            updatePageCurlPanGesture()
+        }
+    }
+
     var onZoomScaleChanged: ((CGFloat) -> Void)?
     var onViewportChanged: (() -> Void)?
 
@@ -67,6 +73,13 @@ class ZoomableScrollView: UIScrollView {
     func configure() {
         zoomView?.addGestureRecognizer(zoomingTap)
         zoomView?.isUserInteractionEnabled = true
+    }
+
+    private func updatePageCurlPanGesture() {
+        let shouldEnablePan = !pageCurlGestureMode || zoomScale > minimumZoomScale + 0.01
+        if panGestureRecognizer.isEnabled != shouldEnablePan {
+            panGestureRecognizer.isEnabled = shouldEnablePan
+        }
     }
 
     func centerView() {
@@ -137,6 +150,7 @@ extension ZoomableScrollView: UIScrollViewDelegate {
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerView()
+        updatePageCurlPanGesture()
         onZoomScaleChanged?(zoomScale)
         onViewportChanged?()
     }
