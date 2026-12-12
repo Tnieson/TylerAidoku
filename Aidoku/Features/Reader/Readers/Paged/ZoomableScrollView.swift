@@ -24,6 +24,7 @@ class ZoomableScrollView: UIScrollView {
     }
 
     var onZoomScaleChanged: ((CGFloat) -> Void)?
+    var onViewportChanged: (() -> Void)?
 
     var doubleTapEnabled: Bool {
         get { zoomingTap.isEnabled }
@@ -137,5 +138,10 @@ extension ZoomableScrollView: UIScrollViewDelegate {
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerView()
         onZoomScaleChanged?(zoomScale)
+        onViewportChanged?()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        onViewportChanged?()
     }
 }
