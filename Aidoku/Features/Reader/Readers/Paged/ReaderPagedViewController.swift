@@ -115,12 +115,17 @@ class ReaderPagedViewController: BaseObservingViewController {
             LogManager.logger.warn("Received memory warning")
             Self.clearSplitPageCache()
             self?.pagePrefetcher.reset()
+            guard let self else { return }
+            let currentViewController = usesCenterSpine && readingMode == .rtl
+                ? pageViewController.viewControllers?.last
+                : pageViewController.viewControllers?.first
+            let position: PagePosition = usesCenterSpine && readingMode == .rtl ? .second : .first
             guard
-                let self,
-                let viewController = pageViewController.viewControllers?.first,
-                let currentIndex = getIndex(of: viewController, pos: .first)
+                let viewController = currentViewController,
+                let currentIndex = getIndex(of: viewController, pos: position)
             else { return }
-            let safeRange = max(0, currentIndex - pagesToPreload)...min(pageViewControllers.count - 1, currentIndex + pagesToPreload)
+            let preloadBuffer = pagesToPreload + (usesDoublePages ? 1 : 0)
+            let safeRange = max(0, currentIndex - preloadBuffer)...min(pageViewControllers.count - 1, currentIndex + preloadBuffer)
             for (idx, controller) in pageViewControllers.enumerated() where !safeRange.contains(idx) {
                 controller.clearPage()
             }
