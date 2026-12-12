@@ -401,7 +401,9 @@ extension ReaderPagedViewController {
             pageViewController.isDoubleSided = false
             for pageController in pageViewControllers {
                 pageController.zoomView?.onViewportChanged = nil
+                pageController.zoomView?.pageCurlGestureMode = false
             }
+            setCenterSpinePageCurlGesturesEnabled(true)
             var targetViewController: UIViewController = pageViewControllers[vcIndex]
             let lastContentIndex = pageViewControllers.count - (nextChapter != nil ? 1 : 0) - 1
 
@@ -505,16 +507,22 @@ extension ReaderPagedViewController {
     private func configureCenterSpineZoom(for controllers: [UIViewController]) {
         for pageController in pageViewControllers {
             pageController.zoomView?.onViewportChanged = nil
+            pageController.zoomView?.pageCurlGestureMode = false
         }
 
-        guard
-            controllers.count == 2,
-            let first = controllers[0] as? ReaderPageViewController,
-            let second = controllers[1] as? ReaderPageViewController
-        else { return }
+        let visiblePages = controllers.compactMap { $0 as? ReaderPageViewController }
+        for pageController in visiblePages {
+            pageController.loadViewIfNeeded()
+            pageController.zoomView?.pageCurlGestureMode = true
+        }
+        let isZoomed = visiblePages.contains {
+            ($0.zoomView?.zoomScale ?? 1) > 1.01
+        }
+        setCenterSpinePageCurlGesturesEnabled(!isZoomed)
 
-        first.loadViewIfNeeded()
-        second.loadViewIfNeeded()
+        guard visiblePages.count == 2 else { return }
+        let first = visiblePages[0]
+        let second = visiblePages[1]
         first.zoomView?.onViewportChanged = { [weak self, weak first, weak second] in
             self?.synchronizeCenterSpineZoom(from: first, to: second)
         }
@@ -525,6 +533,12 @@ extension ReaderPagedViewController {
         let anchor = readingMode == .rtl ? second : first
         let companion = readingMode == .rtl ? first : second
         synchronizeCenterSpineZoom(from: anchor, to: companion)
+    }
+
+    private func setCenterSpinePageCurlGesturesEnabled(_ enabled: Bool) {
+        for recognizer in pageViewController.gestureRecognizers where recognizer.isEnabled != enabled {
+            recognizer.isEnabled = enabled
+        }
     }
 
     private func synchronizeCenterSpineZoom(
@@ -541,6 +555,7 @@ extension ReaderPagedViewController {
         targetZoom.setZoomScale(sourceZoom.zoomScale, animated: false)
         targetZoom.contentOffset = sourceZoom.contentOffset
         isSynchronizingCenterSpineZoom = false
+        setCenterSpinePageCurlGesturesEnabled(sourceZoom.zoomScale <= 1.01)
     }
 
     func loadPage(at index: Int) {
