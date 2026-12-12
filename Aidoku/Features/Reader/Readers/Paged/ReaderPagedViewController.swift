@@ -482,8 +482,10 @@ extension ReaderPagedViewController {
                 ? [blank, currentPageController]
                 : [currentPageController, blank]
         } else {
-            let blank = makeBlankCenterSpinePage(adjacentTo: logicalIndex)
-            pair = [blank, blank]
+            pair = [
+                makeBlankCenterSpinePage(adjacentTo: logicalIndex),
+                makeBlankCenterSpinePage(adjacentTo: logicalIndex)
+            ]
         }
         configureCenterSpineZoom(for: pair)
         return pair
