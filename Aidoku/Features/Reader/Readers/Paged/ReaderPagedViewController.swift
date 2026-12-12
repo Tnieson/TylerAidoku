@@ -64,7 +64,7 @@ class ReaderPagedViewController: BaseObservingViewController {
 
     func makePageViewController() -> UIPageViewController {
         UIPageViewController(
-            transitionStyle: .scroll,
+            transitionStyle: readingMode == .vertical ? .scroll : .pageCurl,
             navigationOrientation: readingMode == .vertical ? .vertical : .horizontal,
             options: nil
         )
