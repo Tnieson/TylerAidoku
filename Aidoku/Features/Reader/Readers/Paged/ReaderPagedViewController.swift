@@ -901,12 +901,15 @@ extension ReaderPagedViewController {
     }
 
     private func canToggleOffset() -> Bool {
+        let currentController = usesCenterSpine && readingMode == .rtl
+            ? pageViewController.viewControllers?.last
+            : pageViewController.viewControllers?.first
         guard
             usesDoublePages,
             displayPageCount > 1,
             chapter != nil,
-            let vc = pageViewController.viewControllers?.first,
-            let idx = getIndex(of: vc, pos: .first)
+            let vc = currentController,
+            let idx = getIndex(of: vc, pos: readingMode == .rtl && usesCenterSpine ? .second : .first)
         else { return false }
         let page = pageIndex(from: idx)
         return page >= 1 && page <= displayPageCount
