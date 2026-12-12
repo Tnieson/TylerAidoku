@@ -514,6 +514,10 @@ extension ReaderPagedViewController {
         for pageController in visiblePages {
             pageController.loadViewIfNeeded()
             pageController.zoomView?.pageCurlGestureMode = true
+            pageController.zoomView?.onViewportChanged = { [weak self, weak pageController] in
+                guard let zoomScale = pageController?.zoomView?.zoomScale else { return }
+                self?.setCenterSpinePageCurlGesturesEnabled(zoomScale <= 1.01)
+            }
         }
         let isZoomed = visiblePages.contains {
             ($0.zoomView?.zoomScale ?? 1) > 1.01
