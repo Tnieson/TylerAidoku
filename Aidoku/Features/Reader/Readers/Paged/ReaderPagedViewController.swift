@@ -181,7 +181,11 @@ class ReaderPagedViewController: BaseObservingViewController {
                 case "auto":
                     self.usesAutoPageLayout = true
                     return self.view.bounds.width > self.view.bounds.height
-                default: return false
+                default:
+                    // Treat an unset page-layout preference as Automatic without
+                    // overwriting an existing user choice in UserDefaults.
+                    self.usesAutoPageLayout = true
+                    return self.view.bounds.width > self.view.bounds.height
             }
         }()
     }
