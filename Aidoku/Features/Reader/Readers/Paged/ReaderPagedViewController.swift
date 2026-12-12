@@ -956,9 +956,9 @@ extension ReaderPagedViewController: ReaderReaderDelegate {
         {
             let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
             if usesCenterSpine {
-                let position: PagePosition = readingMode == .rtl ? .second : .first
-                guard let index = getIndex(of: targetViewController, pos: position) else { return }
-                move(toPage: pageIndex(from: index), animated: animated)
+                let targetPage = currentPage + (readingMode == .rtl ? 1 : -1)
+                guard (0...displayPageCount + 1).contains(targetPage) else { return }
+                move(toPage: targetPage, animated: animated)
                 return
             }
             isTransitioning = true
