@@ -379,6 +379,12 @@ extension ReaderPagedViewController {
     }
 
     func move(toPage page: Int, animated: Bool, resetGesture: Bool = true) {
+        if pageViewController.isDoubleSided != usesCenterSpine {
+            pageViewController.remove()
+            pageViewController = makePageViewController()
+            configure()
+        }
+
         let page = min(max(page, 0), displayPageCount + 1)
         let vcIndex = page + (previousChapter != nil ? 1 : 0)
         var targetViewControllers: [UIViewController]
