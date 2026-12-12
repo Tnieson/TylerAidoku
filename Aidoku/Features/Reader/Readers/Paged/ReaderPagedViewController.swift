@@ -521,6 +521,10 @@ extension ReaderPagedViewController {
         second.zoomView?.onViewportChanged = { [weak self, weak first, weak second] in
             self?.synchronizeCenterSpineZoom(from: second, to: first)
         }
+
+        let anchor = readingMode == .rtl ? second : first
+        let companion = readingMode == .rtl ? first : second
+        synchronizeCenterSpineZoom(from: anchor, to: companion)
     }
 
     private func synchronizeCenterSpineZoom(
