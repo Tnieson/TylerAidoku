@@ -2,8 +2,7 @@
 //  CenterSpineRendererView.swift
 //  Aidoku
 //
-//  Experimental, isolated two-leaf page-curl renderer.
-//  This view is not connected to the production reader yet.
+//  Experimental two-leaf page-curl overlay used by the double-page reader.
 //
 
 import MetalKit
