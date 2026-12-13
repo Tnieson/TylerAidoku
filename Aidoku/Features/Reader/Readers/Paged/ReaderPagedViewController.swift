@@ -109,7 +109,15 @@ class ReaderPagedViewController: BaseObservingViewController {
             metalCurlView.trailingAnchor.constraint(equalTo: pageViewController.view.trailingAnchor),
             metalCurlView.bottomAnchor.constraint(equalTo: pageViewController.view.bottomAnchor)
         ])
-        metalCurlView.installGesture(on: pageViewController.view)
+        if readingMode != .vertical {
+            metalCurlView.installGesture(on: pageViewController.view)
+            metalCurlView.canTurn = { [weak self] physicalForward in
+                guard let self else { return false }
+                return physicalForward ? curlForwardTargetPage != nil : curlBackwardTargetPage != nil
+            }
+        } else {
+            metalCurlView.canTurn = { _ in false }
+        }
         metalCurlView.onCurlBegan = { [weak self] physicalForward in
             guard let self else { return }
             // physicalForward is a left-to-right reading advance; the controller lookup
