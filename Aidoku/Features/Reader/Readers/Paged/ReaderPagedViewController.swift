@@ -32,15 +32,6 @@ class ReaderPagedViewController: BaseObservingViewController {
     private var usesDoublePages = false
     private var usesAutoPageLayout = false
     private var pageOffsetEnabled = false
-    private var isSynchronizingCenterSpineZoom = false
-
-    private var usesCenterSpine: Bool {
-        usesDoublePages && readingMode != .vertical && view.bounds.width > view.bounds.height
-    }
-
-    private func makeBlankCenterSpinePage(adjacentTo index: Int) -> UIViewController {
-        ReaderCenterSpineBlankPageViewController(adjacentPageIndex: index)
-    }
 
     private var pageOffsetKey: String {
         "Reader.pagedPageOffset.\(viewModel.manga.identifier)"
@@ -72,20 +63,11 @@ class ReaderPagedViewController: BaseObservingViewController {
     private lazy var pageViewController = makePageViewController()
 
     func makePageViewController() -> UIPageViewController {
-        // UIKit's spine is fixed when a page-curl controller is created. A
-        // centre-spine controller must be born with both the .mid option and
-        // double-sided mode; changing either later can crash during appearance.
-        let spine: UIPageViewController.SpineLocation = usesCenterSpine ? .mid : .min
-        let options: [UIPageViewController.OptionsKey: Any] = [
-            .spineLocation: spine.rawValue
-        ]
-        let controller = UIPageViewController(
+        UIPageViewController(
             transitionStyle: readingMode == .vertical ? .scroll : .pageCurl,
             navigationOrientation: readingMode == .vertical ? .vertical : .horizontal,
-            options: options
+            options: nil
         )
-        controller.isDoubleSided = usesCenterSpine
-        return controller
     }
 
     init(
@@ -102,25 +84,11 @@ class ReaderPagedViewController: BaseObservingViewController {
     }
 
     override func configure() {
-        updatePageLayout()
-        // The spine and double-sided state are selected together at creation
-        // and remain invariant for this controller's lifetime.
-        pageViewController.isDoubleSided = usesCenterSpine
         pageViewController.delegate = self
         pageViewController.dataSource = self
-
-        // Install a valid initial controller set before the page controller is
-        // attached or presented. UIKit may ask for the spine during appearance;
-        // that delegate callback must only report the already-selected spine.
-        if usesCenterSpine {
-            pageViewController.setViewControllers(
-                centerSpineControllers(for: currentPage),
-                direction: .forward,
-                animated: false
-            )
-        }
-
         add(child: pageViewController)
+
+        updatePageLayout()
     }
 
     override func observe() {
@@ -138,17 +106,12 @@ class ReaderPagedViewController: BaseObservingViewController {
             LogManager.logger.warn("Received memory warning")
             Self.clearSplitPageCache()
             self?.pagePrefetcher.reset()
-            guard let self else { return }
-            let currentViewController = usesCenterSpine && readingMode == .rtl
-                ? pageViewController.viewControllers?.last
-                : pageViewController.viewControllers?.first
-            let position: PagePosition = usesCenterSpine && readingMode == .rtl ? .second : .first
             guard
-                let viewController = currentViewController,
-                let currentIndex = getIndex(of: viewController, pos: position)
+                let self,
+                let viewController = pageViewController.viewControllers?.first,
+                let currentIndex = getIndex(of: viewController, pos: .first)
             else { return }
-            let preloadBuffer = pagesToPreload + (usesDoublePages ? 1 : 0)
-            let safeRange = max(0, currentIndex - preloadBuffer)...min(pageViewControllers.count - 1, currentIndex + preloadBuffer)
+            let safeRange = max(0, currentIndex - pagesToPreload)...min(pageViewControllers.count - 1, currentIndex + pagesToPreload)
             for (idx, controller) in pageViewControllers.enumerated() where !safeRange.contains(idx) {
                 controller.clearPage()
             }
@@ -218,11 +181,7 @@ class ReaderPagedViewController: BaseObservingViewController {
                 case "auto":
                     self.usesAutoPageLayout = true
                     return self.view.bounds.width > self.view.bounds.height
-                default:
-                    // Treat an unset page-layout preference as Automatic without
-                    // overwriting an existing user choice in UserDefaults.
-                    self.usesAutoPageLayout = true
-                    return self.view.bounds.width > self.view.bounds.height
+                default: return false
             }
         }()
     }
@@ -241,13 +200,9 @@ class ReaderPagedViewController: BaseObservingViewController {
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
 
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
-            guard let self else { return }
-            if self.usesAutoPageLayout {
-                self.usesDoublePages = size.width > size.height
-            }
-            self.updatePageLayout()
-            self.refreshChapter(startPage: self.currentPage)
+        if usesAutoPageLayout {
+            usesDoublePages = size.width > size.height
+            refreshChapter(startPage: currentPage)
         }
     }
 }
@@ -407,57 +362,39 @@ extension ReaderPagedViewController {
     }
 
     func move(toPage page: Int, animated: Bool, resetGesture: Bool = true) {
-        if pageViewController.isDoubleSided != usesCenterSpine {
-            pageViewController.remove()
-            pageViewController = makePageViewController()
-            configure()
-        }
-
         let page = min(max(page, 0), displayPageCount + 1)
         let vcIndex = page + (previousChapter != nil ? 1 : 0)
-        var targetViewControllers: [UIViewController]
+        var targetViewController: UIViewController = pageViewControllers[vcIndex]
 
-        if usesCenterSpine {
-            targetViewControllers = centerSpineControllers(for: page)
-        } else {
-            pageViewController.isDoubleSided = false
-            for pageController in pageViewControllers {
-                pageController.zoomView?.onViewportChanged = nil
-                pageController.zoomView?.pageCurlGestureMode = false
+        let lastContentIndex = pageViewControllers.count - (nextChapter != nil ? 1 : 0) - 1
+
+        if usesDoublePages && vcIndex + 1 <= lastContentIndex {
+            let firstPage = pageViewControllers[vcIndex]
+            let secondPage = pageViewControllers[vcIndex + 1]
+            if
+                case .page = firstPage.type, case .page = secondPage.type,
+                spreadStart(for: page) == page,
+                let double = createPageController(firstPage: firstPage, secondPage: secondPage, page: page)
+            {
+                targetViewController = double
             }
-            setCenterSpinePageCurlGesturesEnabled(true)
-            var targetViewController: UIViewController = pageViewControllers[vcIndex]
-            let lastContentIndex = pageViewControllers.count - (nextChapter != nil ? 1 : 0) - 1
+        }
 
-            if usesDoublePages && vcIndex + 1 <= lastContentIndex {
-                let firstPage = pageViewControllers[vcIndex]
-                let secondPage = pageViewControllers[vcIndex + 1]
+        if
+            usesDoublePages, !(targetViewController is ReaderDoublePageViewController),
+            vcIndex - 1 >= (previousChapter != nil ? 2 : 1)
+        {
+            let firstPage = pageViewControllers[vcIndex - 1]
+            let secondPage = pageViewControllers[vcIndex]
+            if case .page = firstPage.type, case .page = secondPage.type {
+                let backPage = page - 1
                 if
-                    case .page = firstPage.type, case .page = secondPage.type,
-                    spreadStart(for: page) == page,
-                    let double = createPageController(firstPage: firstPage, secondPage: secondPage, page: page)
+                    spreadStart(for: backPage) == backPage,
+                    let double = createPageController(firstPage: firstPage, secondPage: secondPage, page: backPage)
                 {
                     targetViewController = double
                 }
             }
-
-            if
-                usesDoublePages, !(targetViewController is ReaderDoublePageViewController),
-                vcIndex - 1 >= (previousChapter != nil ? 2 : 1)
-            {
-                let firstPage = pageViewControllers[vcIndex - 1]
-                let secondPage = pageViewControllers[vcIndex]
-                if case .page = firstPage.type, case .page = secondPage.type {
-                    let backPage = page - 1
-                    if
-                        spreadStart(for: backPage) == backPage,
-                        let double = createPageController(firstPage: firstPage, secondPage: secondPage, page: backPage)
-                    {
-                        targetViewController = double
-                    }
-                }
-            }
-            targetViewControllers = [targetViewController]
         }
 
         let forward = switch readingMode {
@@ -480,7 +417,7 @@ extension ReaderPagedViewController {
 
         let previousViewControllers = pageViewController.viewControllers ?? []
         pageViewController.setViewControllers(
-            targetViewControllers,
+            [targetViewController],
             direction: forward ? .forward : .reverse,
             animated: animated
         ) { completed in
@@ -491,97 +428,6 @@ extension ReaderPagedViewController {
                 transitionCompleted: completed
             )
         }
-    }
-
-    private func centerSpineControllers(for page: Int) -> [UIViewController] {
-        let logicalIndex = page + (previousChapter != nil ? 1 : 0)
-        let leftIndex = readingMode == .rtl ? logicalIndex + 1 : logicalIndex
-        let rightIndex = readingMode == .rtl ? logicalIndex : logicalIndex + 1
-
-        func controller(at index: Int) -> UIViewController? {
-            guard pageViewControllers.indices.contains(index) else { return nil }
-            return pageViewControllers[index]
-        }
-
-        let shouldShowSpread = page >= 1
-            && page < displayPageCount
-            && canDisplayAsDoublePage(page)
-            && canDisplayAsDoublePage(page + 1)
-
-        let pair: [UIViewController]
-        if shouldShowSpread, let left = controller(at: leftIndex), let right = controller(at: rightIndex) {
-            pair = [left, right]
-        } else if let currentPageController = controller(at: logicalIndex) {
-            let blank = makeBlankCenterSpinePage(adjacentTo: logicalIndex)
-            pair = readingMode == .rtl
-                ? [blank, currentPageController]
-                : [currentPageController, blank]
-        } else {
-            pair = [
-                makeBlankCenterSpinePage(adjacentTo: logicalIndex),
-                makeBlankCenterSpinePage(adjacentTo: logicalIndex)
-            ]
-        }
-        configureCenterSpineZoom(for: pair)
-        return pair
-    }
-
-    private func configureCenterSpineZoom(for controllers: [UIViewController]) {
-        for pageController in pageViewControllers {
-            pageController.zoomView?.onViewportChanged = nil
-            pageController.zoomView?.pageCurlGestureMode = false
-        }
-
-        let visiblePages = controllers.compactMap { $0 as? ReaderPageViewController }
-        for pageController in visiblePages {
-            pageController.loadViewIfNeeded()
-            pageController.zoomView?.pageCurlGestureMode = true
-            pageController.zoomView?.onViewportChanged = { [weak self, weak pageController] in
-                guard let zoomScale = pageController?.zoomView?.zoomScale else { return }
-                self?.setCenterSpinePageCurlGesturesEnabled(zoomScale <= 1.01)
-            }
-        }
-        let isZoomed = visiblePages.contains {
-            ($0.zoomView?.zoomScale ?? 1) > 1.01
-        }
-        setCenterSpinePageCurlGesturesEnabled(!isZoomed)
-
-        guard visiblePages.count == 2 else { return }
-        let first = visiblePages[0]
-        let second = visiblePages[1]
-        first.zoomView?.onViewportChanged = { [weak self, weak first, weak second] in
-            self?.synchronizeCenterSpineZoom(from: first, to: second)
-        }
-        second.zoomView?.onViewportChanged = { [weak self, weak first, weak second] in
-            self?.synchronizeCenterSpineZoom(from: second, to: first)
-        }
-
-        let anchor = readingMode == .rtl ? second : first
-        let companion = readingMode == .rtl ? first : second
-        synchronizeCenterSpineZoom(from: anchor, to: companion)
-    }
-
-    private func setCenterSpinePageCurlGesturesEnabled(_ enabled: Bool) {
-        for recognizer in pageViewController.gestureRecognizers where recognizer.isEnabled != enabled {
-            recognizer.isEnabled = enabled
-        }
-    }
-
-    private func synchronizeCenterSpineZoom(
-        from source: ReaderPageViewController?,
-        to target: ReaderPageViewController?
-    ) {
-        guard
-            !isSynchronizingCenterSpineZoom,
-            let sourceZoom = source?.zoomView,
-            let targetZoom = target?.zoomView
-        else { return }
-
-        isSynchronizingCenterSpineZoom = true
-        targetZoom.setZoomScale(sourceZoom.zoomScale, animated: false)
-        targetZoom.contentOffset = sourceZoom.contentOffset
-        isSynchronizingCenterSpineZoom = false
-        setCenterSpinePageCurlGesturesEnabled(sourceZoom.zoomScale <= 1.01)
     }
 
     func loadPage(at index: Int) {
@@ -759,16 +605,12 @@ extension ReaderPagedViewController {
     }
 
     private func handleAspectRatioUpdate(from source: ReaderPageViewController) {
-        guard usesDoublePages, !isTransitioning else { return }
-
-        if usesCenterSpine {
-            guard pageViewController.viewControllers?.contains(source) == true else { return }
-        } else {
-            guard
-                let doubleVC = pageViewController.viewControllers?.first as? ReaderDoublePageViewController,
-                doubleVC.firstPageController == source || doubleVC.secondPageController == source
-            else { return }
-        }
+        guard
+            usesDoublePages,
+            !isTransitioning,
+            let doubleVC = pageViewController.viewControllers?.first as? ReaderDoublePageViewController,
+            doubleVC.firstPageController == source || doubleVC.secondPageController == source
+        else { return }
 
         if splitWideImages && source.isWideImage { return }
 
@@ -959,15 +801,12 @@ extension ReaderPagedViewController {
     }
 
     private func canToggleOffset() -> Bool {
-        let currentController = usesCenterSpine && readingMode == .rtl
-            ? pageViewController.viewControllers?.last
-            : pageViewController.viewControllers?.first
         guard
             usesDoublePages,
             displayPageCount > 1,
             chapter != nil,
-            let vc = currentController,
-            let idx = getIndex(of: vc, pos: readingMode == .rtl && usesCenterSpine ? .second : .first)
+            let vc = pageViewController.viewControllers?.first,
+            let idx = getIndex(of: vc, pos: .first)
         else { return false }
         let page = pageIndex(from: idx)
         return page >= 1 && page <= displayPageCount
@@ -1011,18 +850,12 @@ extension ReaderPagedViewController {
 extension ReaderPagedViewController: ReaderReaderDelegate {
     func moveLeft() {
         guard !isTransitioning else { return }
-        let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
-        if usesCenterSpine {
-            let targetPage = currentPage + (readingMode == .rtl ? 1 : -1)
-            guard (0...displayPageCount + 1).contains(targetPage) else { return }
-            move(toPage: targetPage, animated: animated)
-            return
-        }
         if
             let currentViewController = pageViewController.viewControllers?.first,
             let targetViewController = pageViewController(pageViewController, viewControllerBefore: currentViewController)
         {
             isTransitioning = true
+            let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
             pageViewController.setViewControllers(
                 [targetViewController],
                 direction: .reverse,
@@ -1040,18 +873,12 @@ extension ReaderPagedViewController: ReaderReaderDelegate {
 
     func moveRight() {
         guard !isTransitioning else { return }
-        let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
-        if usesCenterSpine {
-            let targetPage = currentPage + (readingMode == .rtl ? -1 : 1)
-            guard (0...displayPageCount + 1).contains(targetPage) else { return }
-            move(toPage: targetPage, animated: animated)
-            return
-        }
         if
             let currentViewController = pageViewController.viewControllers?.last,
             let targetViewController = pageViewController(pageViewController, viewControllerAfter: currentViewController)
         {
             isTransitioning = true
+            let animated = UserDefaults.standard.bool(forKey: "Reader.animatePageTransitions")
             pageViewController.setViewControllers(
                 [targetViewController],
                 direction: .forward,
@@ -1173,21 +1000,14 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
             }
         }
 
-        guard completed else { return }
-        let visibleControllers = pageViewController.viewControllers ?? []
-        let currentVisibleController: UIViewController?
-        let currentPosition: PagePosition
-        if usesCenterSpine && readingMode == .rtl {
-            currentVisibleController = visibleControllers.last
-            currentPosition = .second
-        } else {
-            currentVisibleController = visibleControllers.first
-            currentPosition = .first
-        }
         guard
-            let viewController = currentVisibleController,
-            let currentIndex = getIndex(of: viewController, pos: currentPosition)
-        else { return }
+            completed,
+            let viewController = pageViewController.viewControllers?.first,
+            let currentIndex = getIndex(of: viewController, pos: .first),
+            pagesToPreload > 0
+        else {
+            return
+        }
         let page = currentIndex + (previousChapter != nil ? -1 : 0)
         switch page {
             case -1: // previous chapter last page
@@ -1230,22 +1050,7 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
                 if let key = splitPageCacheKey {
                     saveSplitPosition(for: key, page: actualPage, offset: splitIndex(for: currentPage, actualPageIndex: actualPage))
                 }
-                if usesCenterSpine {
-                    let visibleActualPages = (pageViewController.viewControllers ?? [])
-                        .compactMap { $0 as? ReaderPageViewController }
-                        .compactMap { controller -> Int? in
-                            guard
-                                let index = pageViewControllers.firstIndex(of: controller),
-                                case .page = controller.type
-                            else { return nil }
-                            return actualPageIndex(from: pageIndex(from: index))
-                        }
-                    if let first = visibleActualPages.min(), let last = visibleActualPages.max(), first != last {
-                        delegate?.setCurrentPages(first...last)
-                    } else {
-                        delegate?.setCurrentPage(visibleActualPages.first ?? actualPage, position: nil)
-                    }
-                } else if usesDoublePages {
+                if usesDoublePages {
                     delegate?.setCurrentPages(actualPage...min(actualPage + 1, viewModel.pages.count))
                 } else {
                     delegate?.setCurrentPage(actualPage, position: nil)
@@ -1283,17 +1088,6 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
                     }
                 }
         }
-    }
-
-    func pageViewController(
-        _ pageViewController: UIPageViewController,
-        spineLocationFor orientation: UIInterfaceOrientation
-    ) -> UIPageViewController.SpineLocation {
-        // This callback is queried by UIKit while it is resolving the page
-        // controller's appearance/rotation. Do not mutate its visible
-        // controllers here; the initial set is installed in configure(), and
-        // subsequent page changes are handled by move(toPage:).
-        return pageViewController.isDoubleSided ? .mid : .min
     }
 
     func pageViewController(
@@ -1345,15 +1139,8 @@ extension ReaderPagedViewController: UIPageViewControllerDataSource {
     }
 
     func getPageController(after viewController: UIViewController) -> UIViewController? {
-        if let blank = viewController as? ReaderCenterSpineBlankPageViewController {
-            return pageViewControllers[safe: blank.adjacentPageIndex + 1]
-        }
         guard let currentIndex = getIndex(of: viewController, pos: .second) else {
             return nil
-        }
-        if usesCenterSpine {
-            let nextIndex = currentIndex + (readingMode == .rtl ? -1 : 1)
-            return pageViewControllers[safe: nextIndex]
         }
         if currentIndex + 1 < pageViewControllers.count {
             if usesDoublePages && currentIndex + 2 < pageViewControllers.count {
@@ -1375,15 +1162,8 @@ extension ReaderPagedViewController: UIPageViewControllerDataSource {
     }
 
     func getPageController(before viewController: UIViewController) -> UIViewController? {
-        if let blank = viewController as? ReaderCenterSpineBlankPageViewController {
-            return pageViewControllers[safe: blank.adjacentPageIndex + 1]
-        }
         guard let currentIndex = getIndex(of: viewController, pos: .first) else {
             return nil
-        }
-        if usesCenterSpine {
-            let previousIndex = currentIndex + (readingMode == .rtl ? 1 : -1)
-            return pageViewControllers[safe: previousIndex]
         }
         if currentIndex - 1 >= 0 {
             if usesDoublePages && currentIndex - 2 >= 0 {
@@ -1636,20 +1416,6 @@ extension ReaderPagedViewController: UIContextMenuInteractionDelegate {
             return pageViewController.page?.language
         }
         return nil
-    }
-}
-
-private final class ReaderCenterSpineBlankPageViewController: UIViewController {
-    let adjacentPageIndex: Int
-
-    init(adjacentPageIndex: Int) {
-        self.adjacentPageIndex = adjacentPageIndex
-        super.init(nibName: nil, bundle: nil)
-        view.backgroundColor = .clear
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 }
 
