@@ -1271,12 +1271,17 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
         _ pageViewController: UIPageViewController,
         spineLocationFor orientation: UIInterfaceOrientation
     ) -> UIPageViewController.SpineLocation {
-        let shouldUseCenterSpine = usesDoublePages && readingMode != .vertical && orientation.isLandscape
-        pageViewController.isDoubleSided = shouldUseCenterSpine
+        // UIKit may ask for the spine during the reader's first appearance,
+        // before the chapter has supplied any page controllers. Keep that
+        // initial state single-sided; never briefly advertise a middle spine
+        // without the two controllers required to populate it.
         guard !pageViewControllers.isEmpty else {
             pageViewController.isDoubleSided = false
             return .min
         }
+
+        let shouldUseCenterSpine = usesDoublePages && readingMode != .vertical && orientation.isLandscape
+        pageViewController.isDoubleSided = shouldUseCenterSpine
         let page = max(0, min(currentPage, displayPageCount + 1))
         if shouldUseCenterSpine {
             pageViewController.setViewControllers(
