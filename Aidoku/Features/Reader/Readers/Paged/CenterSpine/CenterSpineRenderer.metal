@@ -65,21 +65,15 @@ vertex CenterSpineVertexOut centerSpineVertex(
 
 fragment float4 centerSpineFragment(
     CenterSpineVertexOut in [[stage_in]],
-    texture2d<float> pageTexture [[texture(0)]],
-    texture2d<float> backTexture [[texture(1)]]
+    texture2d<float> pageTexture [[texture(0)]]
 ) {
     constexpr sampler pageSampler(address::clamp_to_edge, filter::linear);
     float4 printedSide = pageTexture.sample(pageSampler, in.textureCoordinate);
 
-    // Reverse artwork is mirrored horizontally because it is seen from the
-    // opposite side of the same physical sheet.
-    float2 reverseUV = float2(1.0 - in.textureCoordinate.x, in.textureCoordinate.y);
-    float4 reverseSide = backTexture.sample(pageSampler, reverseUV);
-
+    // The reverse-facing surface is intentionally plain, warm paper.
     float isBack = step(M_PI_F * 0.5, in.curlAngle);
     float3 paper = float3(0.94, 0.92, 0.87);
-    float3 reverseColor = mix(paper, reverseSide.rgb, step(0.001, reverseSide.a));
-    float3 surface = mix(printedSide.rgb, reverseColor, isBack);
+    float3 surface = mix(printedSide.rgb, paper, isBack);
 
     float cylinderLight = 0.90 + 0.10 * cos(in.curlAngle);
     float edgeShade = 1.0 - clamp(in.depth * 2.0, 0.0, 0.30);
