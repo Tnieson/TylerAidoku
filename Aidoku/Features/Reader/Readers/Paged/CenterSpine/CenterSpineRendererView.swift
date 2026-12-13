@@ -41,8 +41,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     private var indexBuffer: MTLBuffer?
     private var indexCount = 0
     private var pageTextures: [MTLTexture?] = [nil, nil]
-    private var pageBackTextures: [MTLTexture?] = [nil, nil]
-    private var blankBackTexture: MTLTexture?
     private var curlProgress: [Float] = [0, 0]
     private var curlDirection: [Float] = [-1, 1]
     private var activePage: Int?
@@ -91,8 +89,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
 
         guard let device else { return }
         commandQueue = device.makeCommandQueue()
-        blankBackTexture = Self.makeBlankPaperTexture(device: device)
-        pageBackTextures = [blankBackTexture, blankBackTexture]
         buildIndexBuffer(device: device)
         buildPipeline(device: device)
 
@@ -111,25 +107,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         )
     }
 
-    private static func makeBlankPaperTexture(device: MTLDevice) -> MTLTexture? {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm,
-            width: 1,
-            height: 1,
-            mipmapped: false
-        )
-        descriptor.usage = .shaderRead
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
-        var paper: [UInt8] = [240, 237, 228, 255]
-        texture.replace(
-            region: MTLRegionMake2D(0, 0, 1, 1),
-            mipmapLevel: 0,
-            withBytes: &paper,
-            bytesPerRow: 4
-        )
-        return texture
-    }
-
     /// Supplies the current facing pages. Images are uploaded as Metal textures.
     func setPages(left: UIImage, right: UIImage) {
         guard let device else { return }
@@ -141,28 +118,11 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         ]
         guard let leftCGImage = left.cgImage, let rightCGImage = right.cgImage else {
             pageTextures = [nil, nil]
-            pageBackTextures = [blankBackTexture, blankBackTexture]
             setNeedsDisplay()
             return
         }
         pageTextures[0] = try? loader.newTexture(cgImage: leftCGImage, options: options)
         pageTextures[1] = try? loader.newTexture(cgImage: rightCGImage, options: options)
-        pageBackTextures = [blankBackTexture, blankBackTexture]
-        setNeedsDisplay()
-    }
-
-    /// Supplies the reverse-side artwork for each physical page leaf.
-    /// Pass nil when the reverse side is blank paper.
-    func setPageBacks(left: UIImage?, right: UIImage?) {
-        guard let device else { return }
-        let loader = MTKTextureLoader(device: device)
-        let options: [MTKTextureLoader.Option: Any] = [
-            .SRGB: false,
-            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
-            .origin: MTKTextureLoader.Origin.topLeft
-        ]
-        pageBackTextures[0] = left?.cgImage.flatMap { try? loader.newTexture(cgImage: $0, options: options) } ?? blankBackTexture
-        pageBackTextures[1] = right?.cgImage.flatMap { try? loader.newTexture(cgImage: $0, options: options) } ?? blankBackTexture
         setNeedsDisplay()
     }
 
@@ -171,19 +131,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         animationDisplayLink = nil
         pageTextures = [left, right]
         pageBackTextures = [blankBackTexture, blankBackTexture]
-        setNeedsDisplay()
-    }
-
-    func setPageTextures(
-        left: MTLTexture?,
-        leftBack: MTLTexture?,
-        right: MTLTexture?,
-        rightBack: MTLTexture?
-    ) {
-        animationDisplayLink?.invalidate()
-        animationDisplayLink = nil
-        pageTextures = [left, right]
-        pageBackTextures = [leftBack ?? blankBackTexture, rightBack ?? blankBackTexture]
         setNeedsDisplay()
     }
 
@@ -293,7 +240,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
             encoder.setFragmentTexture(texture, index: 0)
-            encoder.setFragmentTexture(pageBackTextures[pageIndex] ?? blankBackTexture, index: 1)
             encoder.drawIndexedPrimitives(
                 type: .triangle,
                 indexCount: indexCount,
