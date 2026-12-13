@@ -249,8 +249,13 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard bounds.width > 0 else { return false }
-        activePage = touch.location(in: self).x < bounds.midX ? 0 : 1
+        guard bounds.width > gutterWidth else { return false }
+        let touchX = touch.location(in: self).x
+        guard abs(touchX - bounds.midX) > gutterWidth / 2 else {
+            activePage = nil
+            return false
+        }
+        activePage = touchX < bounds.midX ? 0 : 1
         return true
     }
 
