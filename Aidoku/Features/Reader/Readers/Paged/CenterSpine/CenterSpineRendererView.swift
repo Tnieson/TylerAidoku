@@ -138,6 +138,11 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         setNeedsDisplay()
     }
 
+    func clearPages() {
+        pageTextures = [nil, nil]
+        resetCurl()
+    }
+
     /// Supplies the current facing pages. Images are uploaded as Metal textures.
     func setPages(left: UIImage, right: UIImage) {
         guard let device else { return }
@@ -148,8 +153,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             .origin: MTKTextureLoader.Origin.topLeft
         ]
         guard let leftCGImage = left.cgImage, let rightCGImage = right.cgImage else {
-            pageTextures = [nil, nil]
-            setNeedsDisplay()
+            clearPages()
             return
         }
         pageTextures[0] = try? loader.newTexture(cgImage: leftCGImage, options: options)
