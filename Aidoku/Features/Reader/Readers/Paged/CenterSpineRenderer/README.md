@@ -1,0 +1,43 @@
+# Center-spine renderer prototype
+
+This directory is an isolated experiment. It must not replace the existing reader until it has passed simulator and device testing. The known-good fallback and the normal reader path remain unchanged.
+
+## Target behavior
+
+- Landscape: two independently rendered page leaves with a fixed center gutter/spine.
+- Portrait: retain Aidoku's existing single-page reader.
+- Each leaf can be dragged and curled in either direction; the spine and gutter do not move.
+- A completed turn advances exactly one logical page, using the active RTL/LTR reading direction.
+
+## Integration boundary
+
+Aidoku remains the source of truth for chapter/page state. The renderer is a presentation layer only:
+
+1. Receive the current spread and adjacent page images from the existing page-controller/data-source path.
+2. Render those images as textures on two separate page meshes.
+3. Report a completed turn as a direction-neutral event (left leaf / right leaf plus forward/backward intent).
+4. Let `ReaderPagedViewController` resolve that event to its existing page-index and chapter-transition logic.
+5. Refresh textures from the existing page controllers after navigation completes.
+
+Do not duplicate page fetching, split-wide-image handling, isolation rules, progress tracking, preloading, OCR/dictionary lookup, or chapter transitions inside the renderer.
+
+## Rendering approach
+
+Use Metal rather than `UIPageViewController(.pageCurl)`. Each leaf is an independent mesh. A finger drag drives a cylindrical bend/deformation on that leaf only; a stationary center gutter is drawn above the page surfaces with a subtle spine shadow. The initial prototype should use static test textures and gesture input before it is connected to live reader pages.
+
+## Milestones and acceptance checks
+
+1. Build a standalone Metal view with two textured leaves and a fixed gutter.
+2. Implement independent drag/curl geometry on each half, including both curl directions.
+3. Verify cancellation and snap-back, completed-turn callbacks, and RTL/LTR mapping.
+4. Test resize/orientation changes and memory/resource cleanup.
+5. Only then connect live Aidoku page images and navigation.
+6. Compare against existing reader features: zoom, reload, wide-image splitting, isolated pages, page offsets, OCR/dictionary overlays, progress, preloading, and chapter previews/transitions.
+
+## Compatibility and licensing
+
+Do not copy Panels' proprietary implementation. Implement the observed interaction independently. Any third-party code or assets added later must have a verified compatible license and required notices. Avoid importing the old OpenGL ES implementation unchanged; the prototype is intended to use Metal.
+
+## Current status
+
+Planning/integration boundary documented. No renderer code has been added, no build has been started, and no device behavior has been verified.
