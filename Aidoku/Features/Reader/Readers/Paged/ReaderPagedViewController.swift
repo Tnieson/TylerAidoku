@@ -62,6 +62,7 @@ class ReaderPagedViewController: BaseObservingViewController {
 
     private lazy var pageViewController = makePageViewController()
     private lazy var foldPanGesture = UIPanGestureRecognizer(target: self, action: #selector(handleFoldPan(_:)))
+    private var nativePageGestures: [UIGestureRecognizer] = []
 
     func makePageViewController() -> UIPageViewController {
         UIPageViewController(
@@ -88,6 +89,7 @@ class ReaderPagedViewController: BaseObservingViewController {
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
+        nativePageGestures = pageViewController.gestureRecognizers
         foldPanGesture.cancelsTouchesInView = false
         foldPanGesture.maximumNumberOfTouches = 1
         pageViewController.view.addGestureRecognizer(foldPanGesture)
@@ -190,7 +192,7 @@ class ReaderPagedViewController: BaseObservingViewController {
         }()
         let useFoldGestures = usesDoublePages && readingMode != .vertical
         foldPanGesture.isEnabled = useFoldGestures
-        pageViewController.gestureRecognizers.forEach { $0.isEnabled = !useFoldGestures }
+        nativePageGestures.forEach { $0.isEnabled = !useFoldGestures }
     }
 
     @objc private func handleFoldPan(_ gesture: UIPanGestureRecognizer) {
