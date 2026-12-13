@@ -93,6 +93,11 @@ class ReaderPagedViewController: BaseObservingViewController {
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
+        if readingMode != .vertical {
+            // The custom Metal gesture owns horizontal page turns in this prototype.
+            // Keep UIKit's native page-curl recognizers from racing it.
+            pageViewController.gestureRecognizers.forEach { $0.isEnabled = false }
+        }
 
         metalCurlView.translatesAutoresizingMaskIntoConstraints = false
         metalCurlView.isHidden = true
@@ -107,7 +112,9 @@ class ReaderPagedViewController: BaseObservingViewController {
         metalCurlView.installGesture(on: pageViewController.view)
         metalCurlView.onCurlBegan = { [weak self] physicalForward in
             guard let self else { return }
-            let targetIsNext = readingMode == .rtl ? !physicalForward : physicalForward
+            // physicalForward is a left-to-right reading advance; the controller lookup
+            // already accounts for RTL versus LTR page ordering.
+            let targetIsNext = physicalForward
             metalCurlView.underPageImage = targetIsNext ? curlForwardTargetImage : curlBackwardTargetImage
             curlTargetPage = targetIsNext ? curlForwardTargetPage : curlBackwardTargetPage
         }
