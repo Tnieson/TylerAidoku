@@ -9,6 +9,7 @@ import AidokuRunner
 import UIKit
 
 class ReaderPageViewController: BaseObservingViewController {
+    static let imageDidUpdateNotification = Notification.Name("Reader.pageImageDidUpdate")
     enum InfoPageType {
         case previous
         case next
@@ -213,6 +214,7 @@ class ReaderPageViewController: BaseObservingViewController {
 
             // determine page background color
             loadPageBackground()
+            NotificationCenter.default.post(name: Self.imageDidUpdateNotification, object: self)
         }
     }
 
@@ -268,6 +270,7 @@ class ReaderPageViewController: BaseObservingViewController {
         pageView?.imageView.image = nil
         zoomView?.zoomEnabled = false
         imageAspectRatio = nil
+        NotificationCenter.default.post(name: Self.imageDidUpdateNotification, object: self)
     }
 
     /// Check if this is a wide image (aspect ratio > 1)
