@@ -93,12 +93,8 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             renderer.onPageTurn = { [weak self] leaf, draggedRight in
                 self?.reportCenterSpinePageTurn(leaf: leaf, draggedRight: draggedRight)
             }
-            renderer.onCurlStateChanged = { [weak self, weak renderer] isCurling in
-                guard let self, let renderer else { return }
-                if isCurling {
-                    self.updateCenterSpinePages()
-                }
-                renderer.isHidden = !isCurling
+            renderer.onCurlStateChanged = { [weak renderer] isCurling in
+                renderer?.isHidden = !isCurling
             }
             renderer.canBeginPageTurn = { [weak self, weak renderer] in
                 guard let self, let renderer else { return false }
