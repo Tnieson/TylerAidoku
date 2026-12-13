@@ -63,28 +63,11 @@ class ReaderPagedViewController: BaseObservingViewController {
     private lazy var pageViewController = makePageViewController()
 
     func makePageViewController() -> UIPageViewController {
-        let controller = UIPageViewController(
+        UIPageViewController(
             transitionStyle: readingMode == .vertical ? .scroll : .pageCurl,
             navigationOrientation: readingMode == .vertical ? .vertical : .horizontal,
             options: nil
         )
-        // A landscape spread is one logical sheet. Give UIKit a blank reverse
-        // side so the entire spread can curl as one unit in either direction.
-        if readingMode != .vertical {
-            controller.isDoubleSided = true
-        }
-        return controller
-    }
-
-    private func pageTurnControllers(for front: UIViewController) -> [UIViewController] {
-        guard pageViewController.transitionStyle == .pageCurl, pageViewController.isDoubleSided else {
-            return [front]
-        }
-
-        let back = UIViewController()
-        back.view.backgroundColor = .systemBackground
-        back.view.isUserInteractionEnabled = false
-        return [front, back]
     }
 
     init(
@@ -434,7 +417,7 @@ extension ReaderPagedViewController {
 
         let previousViewControllers = pageViewController.viewControllers ?? []
         pageViewController.setViewControllers(
-            pageTurnControllers(for: targetViewController),
+            [targetViewController],
             direction: forward ? .forward : .reverse,
             animated: animated
         ) { completed in
@@ -891,7 +874,7 @@ extension ReaderPagedViewController: ReaderReaderDelegate {
     func moveRight() {
         guard !isTransitioning else { return }
         if
-            let currentViewController = pageViewController.viewControllers?.first,
+            let currentViewController = pageViewController.viewControllers?.last,
             let targetViewController = pageViewController(pageViewController, viewControllerAfter: currentViewController)
         {
             isTransitioning = true
@@ -998,15 +981,6 @@ extension ReaderPagedViewController: ReaderReaderDelegate {
 
 // MARK: - Page Controller Delegate
 extension ReaderPagedViewController: UIPageViewControllerDelegate {
-    func pageViewController(
-        _ pageViewController: UIPageViewController,
-        spineLocationFor orientation: UIInterfaceOrientation
-    ) -> UIPageViewController.SpineLocation {
-        // Keep the spread as one wide sheet rather than splitting it at the spine.
-        pageViewController.isDoubleSided = true
-        return .min
-    }
-
     func pageViewController(
         _ pageViewController: UIPageViewController,
         didFinishAnimating finished: Bool,
