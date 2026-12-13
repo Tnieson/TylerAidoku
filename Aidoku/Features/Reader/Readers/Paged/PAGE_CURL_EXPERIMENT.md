@@ -15,3 +15,11 @@ This folder contains an isolated Metal page-curl renderer for Aidoku's reader.
 The deformation is an original implementation informed by public descriptions of page-curl geometry. No Panels source code is used.
 
 The open-source GMPageCurl project was reviewed as a technical reference: https://github.com/g00dm0us3/gmpagecurl-ios
+
+## Snapshot handoff added
+
+The existing page controllers now expose transition snapshots:
+- `ReaderPageViewController.makePageSnapshot()` captures a single visible page at screen scale.
+- `ReaderDoublePageViewController.makeCurlSheetSnapshot()` captures both pages and their center gutter as one image at screen scale.
+
+These are the intended source textures for the same Metal curl engine in single- and double-page modes. They deliberately do not change the production navigation path yet. The next step is a transition coordinator that places the next page/spread underneath the curl, disables conflicting UIKit swipe handling only while the custom gesture owns the turn, and commits the turn through the existing page-index/navigation logic.
