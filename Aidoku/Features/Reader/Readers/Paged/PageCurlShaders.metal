@@ -83,3 +83,30 @@ fragment float4 pageCurlFragment(CurlVertexOut in [[stage_in]],
     color.rgb *= curveShade * foldShadow;
     return color;
 }
+
+
+struct BackgroundVertexOut {
+    float4 position [[position]];
+    float2 uv;
+};
+
+vertex BackgroundVertexOut pageBackgroundVertex(uint vertexID [[vertex_id]]) {
+    float2 positions[6] = {
+        float2(-1, 1), float2(1, 1), float2(-1, -1),
+        float2(-1, -1), float2(1, 1), float2(1, -1)
+    };
+    float2 uvs[6] = {
+        float2(0, 0), float2(1, 0), float2(0, 1),
+        float2(0, 1), float2(1, 0), float2(1, 1)
+    };
+    BackgroundVertexOut out;
+    out.position = float4(positions[vertexID], 0, 1);
+    out.uv = uvs[vertexID];
+    return out;
+}
+
+fragment float4 pageBackgroundFragment(BackgroundVertexOut in [[stage_in]],
+                                       texture2d<float> underTexture [[texture(0)]]) {
+    constexpr sampler pageSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    return underTexture.sample(pageSampler, in.uv);
+}
