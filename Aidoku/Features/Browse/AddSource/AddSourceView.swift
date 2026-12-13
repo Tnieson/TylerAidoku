@@ -21,6 +21,7 @@ struct AddSourceView: View {
     @State private var searching = false
     @State private var searchText = ""
     @State private var showLocalSetup = false
+    @State private var showLocalFileImport = false
     @State private var showKomgaSetup = false
     @State private var showKavitaSetup = false
     @State private var showSuwayomiSetup = false
@@ -54,6 +55,18 @@ struct AddSourceView: View {
                                     Text(NSLocalizedString("IMPORT_SOURCE"))
                                 }
                             }
+                        }
+
+                        LargeButton {
+                            showLocalFileImport = true
+                        } label: {
+                            HStack {
+                                Image(systemName: "doc.badge.plus")
+                                Text(NSLocalizedString("IMPORT_FILE"))
+                            }
+                        }
+                        .sheet(isPresented: $showLocalFileImport) {
+                            LocalFileImportView()
                         }
                     }
 
