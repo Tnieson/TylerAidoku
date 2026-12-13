@@ -29,3 +29,13 @@ These are the intended source textures for the same Metal curl engine in single-
 The Metal view now accepts an optional `underPageImage` (or `underPage` when composing a spread). When provided, it draws that image as a full-screen background pass before drawing the deforming sheet mesh. This is the required layering model for the next spread to become visible as the current sheet curls away.
 
 The background texture is optional for isolated renderer tests. Production integration must always provide the adjacent page/spread texture and update it before a gesture begins.
+
+## First navigation integration pass
+
+The paged reader now owns a hidden Metal transition surface attached above the native page controller. At rest it stays hidden and its pan recognizer is installed on the reader's host view, leaving ordinary page taps and zoom gestures available. During a horizontal drag it reveals the Metal renderer, uses a snapshot of the current page/spread as the turning sheet, and reveals the adjacent page/spread underneath.
+
+Both adjacent directions are prepared. The existing reading-mode mapping chooses the appropriate target for RTL versus LTR, and a completed curl commits through `move(toPage:animated:)`, preserving Aidoku's page-index and progress path. The native page controller remains the source of truth for chapter data and navigation.
+
+Double-page snapshots explicitly install both page views into the spread stack before capture so offscreen adjacent spreads are not accidentally captured as blank. Vertical reading mode continues to use the existing reader.
+
+This is an integration prototype, not a verified production reader. Gesture arbitration with UIKit, snapshot fidelity, texture orientation, Metal shader compilation, and real-device performance still require an Xcode build and device test. Keep the native page-curl path available as the fallback until those checks pass.
