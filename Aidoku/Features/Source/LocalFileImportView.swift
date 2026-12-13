@@ -451,6 +451,18 @@ extension LocalFileImportView.ContentView {
     func importFile() async {
         guard let fileInfo else { return }
         do {
+            // Make the Local Files source available automatically when importing.
+            let hasLocalSource = CoreDataManager.shared.hasSource(
+                key: LocalSourceRunner.sourceKey,
+                context: CoreDataManager.shared.context
+            )
+            if !hasLocalSource {
+                guard await SourceManager.shared.createCustomSource(.local) != nil else {
+                    showImportFailAlert = true
+                    return
+                }
+            }
+
             try await LocalFileManager.shared.uploadFile(
                 from: fileInfo.url,
                 mangaId: selectedMangaId.isEmpty ? nil : selectedMangaId,
