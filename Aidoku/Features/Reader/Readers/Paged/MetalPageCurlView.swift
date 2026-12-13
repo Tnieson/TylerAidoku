@@ -63,9 +63,10 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
     /// Combines two page images into one sheet so the center gutter travels with the curl.
     /// The first image is placed on the left and the second on the right.
-    func setSpreadImages(first: UIImage?, second: UIImage?, gutter: CGFloat = 12) {
+    func setSpreadImages(first: UIImage?, second: UIImage?, underPage: UIImage? = nil, gutter: CGFloat = 12) {
         guard let first, let second else {
             setPageImages(front: first ?? second, back: nil)
+            underPageImage = underPage
             return
         }
 
@@ -104,6 +105,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
             context.cgContext.fill(CGRect(origin: .zero, size: size))
         }
         setPageImages(front: spread, back: blankBack)
+        underPageImage = underPage
     }
 
     required init(coder: NSCoder) {
