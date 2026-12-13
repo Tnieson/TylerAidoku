@@ -11,6 +11,7 @@ struct CurlVertexOut {
     float2 uv;
     float curlAngle;
     float depth;
+    float sheetX;
 };
 
 vertex CurlVertexOut pageCurlVertex(uint vertexID [[vertex_id]],
@@ -55,6 +56,7 @@ vertex CurlVertexOut pageCurlVertex(uint vertexID [[vertex_id]],
     out.uv = uv;
     out.curlAngle = theta;
     out.depth = depth;
+    out.sheetX = finalPosition.x;
     return out;
 }
 
@@ -76,7 +78,7 @@ fragment float4 pageCurlFragment(CurlVertexOut in [[stage_in]],
     // Softly shade the curved paper and add a narrow contact shadow at the fold.
     float radius = max(uniforms.geometry.x, 0.025);
     float curveShade = 1.0 - 0.24 * smoothstep(0.0, radius, in.depth);
-    float foldDistance = abs(in.position.x - (uniforms.progress.y > 0.0
+    float foldDistance = abs(in.sheetX - (uniforms.progress.y > 0.0
         ? 1.0 - 2.0 * uniforms.progress.x
         : -1.0 + 2.0 * uniforms.progress.x));
     float foldShadow = 1.0 - 0.18 * (1.0 - smoothstep(0.0, radius * 1.6, foldDistance));
