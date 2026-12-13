@@ -199,6 +199,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         encoder.setRenderPipelineState(pipeline)
         encoder.setFrontFacing(.clockwise)
         encoder.setVertexBuffer(uniformBuffer, offset: 0, index: 0)
+        encoder.setFragmentBuffer(uniformBuffer, offset: 0, index: 0)
         encoder.setFragmentTexture(frontTexture, index: 0)
         encoder.setFragmentTexture(backTexture ?? frontTexture, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: gridColumns * gridRows * 6)
