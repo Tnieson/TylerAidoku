@@ -25,6 +25,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     private var underPageTexture: MTLTexture?
     private var forwardUnderPageTexture: MTLTexture?
     private var backwardUnderPageTexture: MTLTexture?
+    private var blankBackTexture: MTLTexture?
     private var backgroundPipeline: MTLRenderPipelineState?
     private var uniformBuffer: MTLBuffer?
     private var progress: Float = 0
@@ -60,6 +61,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = false
+        pan.delaysTouchesBegan = false
         hostView.addGestureRecognizer(pan)
     }
 
@@ -172,15 +175,17 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
             backgroundPipeline = try? device.makeRenderPipelineState(descriptor: backgroundDescriptor)
         }
 
+        let blankImage = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { context in
+            UIColor.white.setFill()
+            context.cgContext.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        blankBackTexture = makeTexture(from: blankImage)
+
         uniformBuffer = device.makeBuffer(
             length: MemoryLayout<Uniforms>.stride,
             options: .storageModeShared
         )
 
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        pan.delegate = self
-        pan.maximumNumberOfTouches = 1
-        addGestureRecognizer(pan)
     }
 
     func setCurl(progress: CGFloat, forward: Bool) {
@@ -210,7 +215,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
             isHidden = false
             progress = Float(min(abs(translation.x) / max(host.bounds.width, 1), 1))
         case .ended:
-            let velocity = gesture.velocity(in: self).x
+            let velocity = gesture.velocity(in: host).x
             let velocityCompletes = direction > 0 ? velocity < -450 : velocity > 450
             settleCurl(completing: progress > 0.32 || velocityCompletes)
         case .cancelled, .failed:
@@ -254,7 +259,10 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-        false
+        if let scrollView = otherGestureRecognizer.view as? UIScrollView, scrollView.zoomScale <= 1.01 {
+            return true
+        }
+        return false
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -302,7 +310,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         encoder.setVertexBuffer(uniformBuffer, offset: 0, index: 0)
         encoder.setFragmentBuffer(uniformBuffer, offset: 0, index: 0)
         encoder.setFragmentTexture(frontTexture, index: 0)
-        encoder.setFragmentTexture(backTexture ?? frontTexture, index: 1)
+        encoder.setFragmentTexture(backTexture ?? blankBackTexture ?? frontTexture, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: gridColumns * gridRows * 6)
         encoder.endEncoding()
         commandBuffer.present(drawable)
