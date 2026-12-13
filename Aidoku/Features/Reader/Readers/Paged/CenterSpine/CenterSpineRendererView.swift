@@ -46,6 +46,13 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     private var curlDirection: [Float] = [-1, 1]
     private var activePage: Int?
     private var dragStartProgress: Float = 0
+    private var animationDisplayLink: CADisplayLink?
+    private var animationPage: Int?
+    private var animationStartTime: CFTimeInterval = 0
+    private var animationStartProgress: Float = 0
+    private var animationTargetProgress: Float = 0
+    private var animationCompletesTurn = false
+    private var animationTurnDirection = false
 
     /// Called after a drag crosses the page-turn threshold.
     /// The first argument is 0 for the left leaf and 1 for the right leaf.
@@ -136,6 +143,8 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     }
 
     func setPageTextures(left: MTLTexture?, right: MTLTexture?) {
+        animationDisplayLink?.invalidate()
+        animationDisplayLink = nil
         pageTextures = [left, right]
         pageBackTextures = [nil, nil]
         setNeedsDisplay()
@@ -147,6 +156,8 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         right: MTLTexture?,
         rightBack: MTLTexture?
     ) {
+        animationDisplayLink?.invalidate()
+        animationDisplayLink = nil
         pageTextures = [left, right]
         pageBackTextures = [leftBack, rightBack]
         setNeedsDisplay()
@@ -288,6 +299,47 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         return true
     }
 
+    private func animateCurl(page: Int, to target: Float, completesTurn: Bool, turnDirection: Bool) {
+        animationDisplayLink?.invalidate()
+        animationPage = page
+        animationStartTime = CACurrentMediaTime()
+        animationStartProgress = curlProgress[page]
+        animationTargetProgress = target
+        animationCompletesTurn = completesTurn
+        animationTurnDirection = turnDirection
+
+        let displayLink = CADisplayLink(target: self, selector: #selector(updateCurlAnimation))
+        animationDisplayLink = displayLink
+        displayLink.add(to: .main, forMode: .common)
+    }
+
+    @objc private func updateCurlAnimation() {
+        guard let page = animationPage else {
+            animationDisplayLink?.invalidate()
+            animationDisplayLink = nil
+            return
+        }
+
+        let duration: CFTimeInterval = animationCompletesTurn ? 0.22 : 0.18
+        let elapsed = CACurrentMediaTime() - animationStartTime
+        let t = min(max(Float(elapsed / duration), 0), 1)
+        let eased = 1 - pow(1 - t, 3)
+        curlProgress[page] = animationStartProgress
+            + (animationTargetProgress - animationStartProgress) * eased
+        setNeedsDisplay()
+
+        guard t >= 1 else { return }
+        animationDisplayLink?.invalidate()
+        animationDisplayLink = nil
+        animationPage = nil
+
+        if animationCompletesTurn {
+            onPageTurn?(page, animationTurnDirection)
+        }
+        curlProgress[page] = 0
+        setNeedsDisplay()
+    }
+
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         guard let page = activePage, bounds.width > 0 else { return }
         let pageWidth = max(bounds.width / 2, 1)
@@ -301,13 +353,14 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             setNeedsDisplay()
         case .ended, .cancelled, .failed:
             let translation = gesture.translation(in: self).x
-            let completed = curlProgress[page] > 0.42
-            if completed {
-                onPageTurn?(page, translation > 0)
-            }
-            curlProgress[page] = 0
+            let completed = gesture.state == .ended && curlProgress[page] > 0.42
             activePage = nil
-            setNeedsDisplay()
+            animateCurl(
+                page: page,
+                to: completed ? 1 : 0,
+                completesTurn: completed,
+                turnDirection: translation > 0
+            )
         default:
             break
         }
