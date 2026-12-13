@@ -41,7 +41,9 @@ vertex CurlVertexOut pageCurlVertex(uint vertexID [[vertex_id]],
 
     float beyondCurl = max(distanceFromFold - M_PI_F * radius, 0.0);
     if (distanceFromFold > M_PI_F * radius) {
-        curledX = edge + direction * (M_PI_F * radius - beyondCurl);
+        // After wrapping halfway around the cylinder, the sheet continues
+        // flat on its reverse side, travelling back across the fold.
+        curledX = edge - direction * beyondCurl;
         depth = 0.0;
     }
 
