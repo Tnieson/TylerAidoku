@@ -306,9 +306,10 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         let heightScale = min(1, leafAspect / max(imageAspect, 0.001))
         let pageWidth = leafWidth * widthScale
         let pageHeight = bounds.height * heightScale
-        let x = pageIndex == 0
-            ? bounds.midX - gutterWidth / 2 - pageWidth
-            : bounds.midX + gutterWidth / 2
+        let leafCenter = pageIndex == 0
+            ? (bounds.minX + bounds.midX - gutterWidth / 2) / 2
+            : (bounds.midX + gutterWidth / 2 + bounds.maxX) / 2
+        let x = leafCenter - pageWidth / 2
         return CGRect(
             x: x,
             y: bounds.midY - pageHeight / 2,
