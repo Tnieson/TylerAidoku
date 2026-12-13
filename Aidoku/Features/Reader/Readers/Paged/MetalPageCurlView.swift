@@ -113,7 +113,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         switch gesture.state {
         case .began:
             settleDisplayLink?.invalidate()
-        settleDisplayLink = nil
+            settleDisplayLink = nil
             progress = 0
         case .changed:
             guard abs(translation.x) > abs(translation.y) else { return }
@@ -137,8 +137,6 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         let target: CGFloat = completing ? 1 : 0
         let distance = abs(CGFloat(progress) - target)
         let duration = max(0.12, min(0.34, 0.34 * distance))
-        let forward = direction > 0
-
         settleStartTime = CACurrentMediaTime()
         settleStartProgress = progress
         settleTargetProgress = Float(target)
