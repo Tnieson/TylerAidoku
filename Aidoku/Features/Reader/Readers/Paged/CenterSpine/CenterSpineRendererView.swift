@@ -34,6 +34,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     private let gutterWidth: CGFloat = 12
 
     private var pipelineState: MTLRenderPipelineState?
+    private var commandQueue: MTLCommandQueue?
     private var indexBuffer: MTLBuffer?
     private var indexCount = 0
     private var pageTextures: [MTLTexture?] = [nil, nil]
@@ -67,6 +68,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         delegate = self
 
         guard let device else { return }
+        commandQueue = device.makeCommandQueue()
         buildIndexBuffer(device: device)
         buildPipeline(device: device)
 
@@ -84,8 +86,13 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
             .origin: MTKTextureLoader.Origin.topLeft
         ]
-        pageTextures[0] = try? loader.newTexture(cgImage: left.cgImage!, options: options)
-        pageTextures[1] = try? loader.newTexture(cgImage: right.cgImage!, options: options)
+        guard let leftCGImage = left.cgImage, let rightCGImage = right.cgImage else {
+            pageTextures = [nil, nil]
+            setNeedsDisplay()
+            return
+        }
+        pageTextures[0] = try? loader.newTexture(cgImage: leftCGImage, options: options)
+        pageTextures[1] = try? loader.newTexture(cgImage: rightCGImage, options: options)
         setNeedsDisplay()
     }
 
@@ -157,7 +164,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     func draw(in view: MTKView) {
         guard
             let device,
-            let commandQueue = device.makeCommandQueue(),
+            let commandQueue,
             let commandBuffer = commandQueue.makeCommandBuffer(),
             let renderPass = currentRenderPassDescriptor,
             let drawable = currentDrawable,
