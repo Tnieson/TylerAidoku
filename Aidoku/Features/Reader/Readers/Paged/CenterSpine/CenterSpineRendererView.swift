@@ -130,7 +130,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         animationDisplayLink?.invalidate()
         animationDisplayLink = nil
         pageTextures = [left, right]
-        pageBackTextures = [blankBackTexture, blankBackTexture]
         setNeedsDisplay()
     }
 
