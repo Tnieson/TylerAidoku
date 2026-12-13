@@ -94,13 +94,10 @@ class ReaderPagedViewController: BaseObservingViewController {
 
     override func configure() {
         updatePageLayout()
-        // Configure the spine before attaching the page controller. UIKit may
-        // request its initial spine during viewWillAppear, so changing
-        // isDoubleSided after add(child:) can leave UIKit with a one-controller
-        // pending spine. The initial empty reader remains single-sided; when
-        // chapter pages are ready, move(toPage:) recreates this controller
-        // with the center spine already enabled.
-        pageViewController.isDoubleSided = usesCenterSpine && !pageViewControllers.isEmpty
+        // Keep the page controller single-sided until a complete two-controller
+        // spread has been installed. Enabling double-sided mode before that can
+        // make UIKit resolve a middle spine with an incomplete controller pair.
+        pageViewController.isDoubleSided = false
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
@@ -402,7 +399,6 @@ extension ReaderPagedViewController {
 
         if usesCenterSpine {
             targetViewControllers = centerSpineControllers(for: page)
-            pageViewController.isDoubleSided = true
         } else {
             pageViewController.isDoubleSided = false
             for pageController in pageViewControllers {
@@ -474,6 +470,10 @@ extension ReaderPagedViewController {
                 previousViewControllers: previousViewControllers,
                 transitionCompleted: completed
             )
+        }
+        // Install the complete pair before asking UIKit to manage a center spine.
+        if usesCenterSpine {
+            pageViewController.isDoubleSided = true
         }
     }
 
@@ -1286,11 +1286,14 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
         pageViewController.isDoubleSided = shouldUseCenterSpine
         let page = max(0, min(currentPage, displayPageCount + 1))
         if shouldUseCenterSpine {
+            // UIKit asks for the spine while preparing its pending controllers.
+            // Supply both sides first, then enable double-sided mode.
             pageViewController.setViewControllers(
                 centerSpineControllers(for: page),
                 direction: .forward,
                 animated: false
             )
+            pageViewController.isDoubleSided = true
             return .mid
         }
 
