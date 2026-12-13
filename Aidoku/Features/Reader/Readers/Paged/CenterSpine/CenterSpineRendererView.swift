@@ -1,0 +1,243 @@
+//
+//  CenterSpineRendererView.swift
+//  Aidoku
+//
+//  Experimental, isolated two-leaf page-curl renderer.
+//  This view is not connected to the production reader yet.
+//
+
+import MetalKit
+import UIKit
+
+/// A prototype renderer for a fixed-spine, two-page reading surface.
+///
+/// Each page is drawn as its own mesh and responds only to gestures that begin
+/// on that page. The center gutter is part of the view background, not either
+/// page mesh, so it remains stationary while a leaf curls.
+final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecognizerDelegate {
+    private struct Vertex {
+        var position: SIMD2<Float>
+        var textureCoordinate: SIMD2<Float>
+    }
+
+    private struct Uniforms {
+        var pageOrigin: Float
+        var pageWidth: Float
+        var progress: Float
+        var direction: Float
+        var gutter: Float
+        var padding: SIMD3<Float> = .zero
+    }
+
+    private let meshColumns = 48
+    private let meshRows = 32
+    private let gutterWidth: CGFloat = 12
+
+    private var pipelineState: MTLRenderPipelineState?
+    private var indexBuffer: MTLBuffer?
+    private var indexCount = 0
+    private var pageTextures: [MTLTexture?] = [nil, nil]
+    private var curlProgress: [Float] = [0, 0]
+    private var curlDirection: [Float] = [-1, 1]
+    private var activePage: Int?
+    private var dragStartProgress: Float = 0
+
+    /// Called after a drag crosses the page-turn threshold.
+    /// The first argument is 0 for the left leaf and 1 for the right leaf.
+    /// The second argument is true for a drag toward the right.
+    var onPageTurn: ((Int, Bool) -> Void)?
+
+    override init(frame: CGRect, device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
+        super.init(frame: frame, device: device)
+        configureRenderer()
+    }
+
+    required init(coder: NSCoder) {
+        super.init(coder: coder)
+        configureRenderer()
+    }
+
+    private func configureRenderer() {
+        backgroundColor = .black
+        clearColor = MTLClearColor(red: 0.055, green: 0.045, blue: 0.04, alpha: 1)
+        colorPixelFormat = .bgra8Unorm
+        framebufferOnly = true
+        isPaused = true
+        enableSetNeedsDisplay = true
+        delegate = self
+
+        guard let device else { return }
+        buildIndexBuffer(device: device)
+        buildPipeline(device: device)
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.delegate = self
+        addGestureRecognizer(pan)
+    }
+
+    /// Supplies the current facing pages. Images are uploaded as Metal textures.
+    func setPages(left: UIImage, right: UIImage) {
+        guard let device else { return }
+        let loader = MTKTextureLoader(device: device)
+        let options: [MTKTextureLoader.Option: Any] = [
+            .SRGB: false,
+            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
+            .origin: MTKTextureLoader.Origin.topLeft
+        ]
+        pageTextures[0] = try? loader.newTexture(cgImage: left.cgImage!, options: options)
+        pageTextures[1] = try? loader.newTexture(cgImage: right.cgImage!, options: options)
+        setNeedsDisplay()
+    }
+
+    func setPageTextures(left: MTLTexture?, right: MTLTexture?) {
+        pageTextures = [left, right]
+        setNeedsDisplay()
+    }
+
+    private func buildIndexBuffer(device: MTLDevice) {
+        var indices: [UInt16] = []
+        for row in 0..<meshRows {
+            for column in 0..<meshColumns {
+                let topLeft = UInt16(row * (meshColumns + 1) + column)
+                let topRight = topLeft + 1
+                let bottomLeft = topLeft + UInt16(meshColumns + 1)
+                let bottomRight = bottomLeft + 1
+                indices.append(contentsOf: [
+                    topLeft, bottomLeft, topRight,
+                    topRight, bottomLeft, bottomRight
+                ])
+            }
+        }
+        indexCount = indices.count
+        indexBuffer = device.makeBuffer(
+            bytes: indices,
+            length: indices.count * MemoryLayout<UInt16>.stride,
+            options: .storageModeShared
+        )
+    }
+
+    private func buildPipeline(device: MTLDevice) {
+        guard
+            let library = device.makeDefaultLibrary(),
+            let vertexFunction = library.makeFunction(name: "centerSpineVertex"),
+            let fragmentFunction = library.makeFunction(name: "centerSpineFragment")
+        else { return }
+
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = vertexFunction
+        descriptor.fragmentFunction = fragmentFunction
+        descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+
+        let vertexDescriptor = MTLVertexDescriptor()
+        vertexDescriptor.attributes[0].format = .float2
+        vertexDescriptor.attributes[0].offset = MemoryLayout<Vertex>.offset(of: \.position) ?? 0
+        vertexDescriptor.attributes[0].bufferIndex = 0
+        vertexDescriptor.attributes[1].format = .float2
+        vertexDescriptor.attributes[1].offset = MemoryLayout<Vertex>.offset(of: \.textureCoordinate) ?? 8
+        vertexDescriptor.attributes[1].bufferIndex = 0
+        vertexDescriptor.layouts[0].stride = MemoryLayout<Vertex>.stride
+        descriptor.vertexDescriptor = vertexDescriptor
+
+        pipelineState = try? device.makeRenderPipelineState(descriptor: descriptor)
+    }
+
+    private func makeVertices() -> [Vertex] {
+        var vertices: [Vertex] = []
+        vertices.reserveCapacity((meshColumns + 1) * (meshRows + 1))
+        for row in 0...meshRows {
+            let v = Float(row) / Float(meshRows)
+            for column in 0...meshColumns {
+                let u = Float(column) / Float(meshColumns)
+                vertices.append(Vertex(position: SIMD2(u, v), textureCoordinate: SIMD2(u, v)))
+            }
+        }
+        return vertices
+    }
+
+    func draw(in view: MTKView) {
+        guard
+            let device,
+            let commandQueue = device.makeCommandQueue(),
+            let commandBuffer = commandQueue.makeCommandBuffer(),
+            let renderPass = currentRenderPassDescriptor,
+            let drawable = currentDrawable,
+            let pipelineState,
+            let indexBuffer
+        else { return }
+
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else { return }
+        encoder.setRenderPipelineState(pipelineState)
+        encoder.setCullMode(.none)
+
+        for pageIndex in 0..<2 {
+            guard let texture = pageTextures[pageIndex] else { continue }
+            let vertices = makeVertices()
+            guard let vertexBuffer = device.makeBuffer(
+                bytes: vertices,
+                length: vertices.count * MemoryLayout<Vertex>.stride,
+                options: .storageModeShared
+            ) else { continue }
+
+            let gutter = Float(min(gutterWidth / max(bounds.width, 1), 0.08))
+            let origin: Float = pageIndex == 0 ? -1 : gutter
+            let width: Float = 1 - gutter
+            var uniforms = Uniforms(
+                pageOrigin: origin,
+                pageWidth: width,
+                progress: curlProgress[pageIndex],
+                direction: curlDirection[pageIndex],
+                gutter: gutter
+            )
+
+            encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
+            encoder.setFragmentTexture(texture, index: 0)
+            encoder.drawIndexedPrimitives(
+                type: .triangle,
+                indexCount: indexCount,
+                indexType: .uint16,
+                indexBuffer: indexBuffer,
+                indexBufferOffset: 0
+            )
+        }
+
+        encoder.endEncoding()
+        commandBuffer.present(drawable)
+        commandBuffer.commit()
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        setNeedsDisplay()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard bounds.width > 0 else { return false }
+        activePage = touch.location(in: self).x < bounds.midX ? 0 : 1
+        return true
+    }
+
+    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        guard let page = activePage, bounds.width > 0 else { return }
+        let pageWidth = max(bounds.width / 2, 1)
+        switch gesture.state {
+        case .began:
+            dragStartProgress = curlProgress[page]
+        case .changed:
+            let translation = Float(gesture.translation(in: self).x / pageWidth)
+            curlProgress[page] = min(max(dragStartProgress + abs(translation), 0), 1)
+            curlDirection[page] = translation >= 0 ? 1 : -1
+            setNeedsDisplay()
+        case .ended, .cancelled, .failed:
+            let translation = gesture.translation(in: self).x
+            let completed = curlProgress[page] > 0.42
+            if completed {
+                onPageTurn?(page, translation > 0)
+            }
+            curlProgress[page] = 0
+            activePage = nil
+            setNeedsDisplay()
+        default:
+            break
+        }
+    }
+}
