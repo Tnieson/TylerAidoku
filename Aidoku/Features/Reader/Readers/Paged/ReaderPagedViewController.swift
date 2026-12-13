@@ -94,7 +94,11 @@ class ReaderPagedViewController: BaseObservingViewController {
 
     override func configure() {
         updatePageLayout()
-        pageViewController.isDoubleSided = usesCenterSpine
+        // Start with a single-sided page controller. UIKit can request its
+        // initial spine while the reader is being presented, before chapter
+        // pages exist. Center-spine mode is enabled later by move(toPage:)
+        // once both page controllers have been prepared.
+        pageViewController.isDoubleSided = false
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
