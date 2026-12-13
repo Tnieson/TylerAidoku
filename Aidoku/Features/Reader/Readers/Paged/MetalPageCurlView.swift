@@ -26,7 +26,12 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     private var progress: Float = 0
     private var direction: Float = 1
     private var radius: Float = 0.12
-    private var settleAnimator: UIViewPropertyAnimator?
+    private var settleDisplayLink: CADisplayLink?
+    private var settleStartTime: CFTimeInterval = 0
+    private var settleStartProgress: Float = 0
+    private var settleTargetProgress: Float = 0
+    private var settleDuration: CFTimeInterval = 0
+    private var settleCompletes = false
     private var uniforms = Uniforms(
         progress: SIMD4<Float>(0, 1, 1, 0),
         geometry: SIMD4<Float>(0.12, 1, 0, 0)
@@ -60,7 +65,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     }
 
     deinit {
-        settleAnimator?.stopAnimation(true)
+        settleDisplayLink?.invalidate()
+        settleDisplayLink = nil
     }
 
     private func configureMetal() {
@@ -95,7 +101,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     }
 
     func setCurl(progress: CGFloat, forward: Bool) {
-        settleAnimator?.stopAnimation(true)
+        settleDisplayLink?.invalidate()
+        settleDisplayLink = nil
         self.progress = Float(min(max(progress, 0), 1))
         direction = forward ? 1 : -1
     }
@@ -105,7 +112,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
         switch gesture.state {
         case .began:
-            settleAnimator?.stopAnimation(true)
+            settleDisplayLink?.invalidate()
+        settleDisplayLink = nil
             progress = 0
         case .changed:
             guard abs(translation.x) > abs(translation.y) else { return }
@@ -124,25 +132,35 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     }
 
     private func settleCurl(completing: Bool) {
-        settleAnimator?.stopAnimation(true)
+        settleDisplayLink?.invalidate()
+        settleDisplayLink = nil
         let target: CGFloat = completing ? 1 : 0
         let distance = abs(CGFloat(progress) - target)
         let duration = max(0.12, min(0.34, 0.34 * distance))
         let forward = direction > 0
 
-        let animator = UIViewPropertyAnimator(duration: duration, curve: .easeOut) { [weak self] in
-            self?.progress = Float(target)
+        settleStartTime = CACurrentMediaTime()
+        settleStartProgress = progress
+        settleTargetProgress = Float(target)
+        settleDuration = duration
+        settleCompletes = completing
+        settleDisplayLink = CADisplayLink(target: self, selector: #selector(updateSettleAnimation))
+        settleDisplayLink?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func updateSettleAnimation() {
+        let elapsed = CACurrentMediaTime() - settleStartTime
+        let fraction = Float(min(elapsed / settleDuration, 1))
+        let eased = 1 - pow(1 - fraction, 3)
+        progress = settleStartProgress + (settleTargetProgress - settleStartProgress) * eased
+
+        guard fraction >= 1 else { return }
+        settleDisplayLink?.invalidate()
+        settleDisplayLink = nil
+        if settleCompletes {
+            onPageTurn?(direction > 0)
         }
-        settleAnimator = animator
-        animator.addCompletion { [weak self] position in
-            guard let self, position == .end else { return }
-            if completing {
-                self.onPageTurn?(forward)
-            }
-            self.progress = 0
-            self.settleAnimator = nil
-        }
-        animator.startAnimation()
+        progress = 0
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
