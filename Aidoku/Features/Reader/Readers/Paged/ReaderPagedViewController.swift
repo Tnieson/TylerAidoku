@@ -435,6 +435,20 @@ extension ReaderPagedViewController {
         }
     }
 
+    private func moveToAdjacentSpread(forward: Bool) {
+        guard
+            let currentController = pageViewController.viewControllers?.first,
+            let targetController = forward
+                ? getPageController(after: currentController)
+                : getPageController(before: currentController),
+            let targetIndex = getIndex(of: targetController, pos: .first)
+        else { return }
+
+        // Resolve through Aidoku's data source so isolated pages, chapter
+        // preview pages, page offsets, and uneven spreads are not skipped.
+        move(toPage: pageIndex(from: targetIndex), animated: false)
+    }
+
     private func updatePageCurlGestureAvailability(for viewController: UIViewController?) {
         let usesCenterSpine = (viewController as? ReaderDoublePageViewController)?.hasCenterSpineRenderer ?? false
         pageViewController.gestureRecognizers.forEach {
@@ -623,10 +637,7 @@ extension ReaderPagedViewController {
             let movingForward = self.readingMode == .rtl
                 ? draggedRight
                 : !draggedRight
-            let delta = movingForward
-                ? (self.readingMode == .rtl ? -2 : 2)
-                : (self.readingMode == .rtl ? 2 : -2)
-            self.move(toPage: self.currentPage + delta, animated: false)
+            self.moveToAdjacentSpread(forward: movingForward)
         }
         return controller
     }
