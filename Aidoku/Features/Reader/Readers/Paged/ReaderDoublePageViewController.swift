@@ -20,6 +20,7 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     // Leave a visible gutter between facing pages, as in a physical book.
     private let pageGutter: CGFloat = 12
     private var centerSpineRenderer: CenterSpineRendererView?
+    var hasCenterSpineRenderer: Bool { centerSpineRenderer != nil }
     let firstPageController: ReaderPageViewController
     let secondPageController: ReaderPageViewController
 
