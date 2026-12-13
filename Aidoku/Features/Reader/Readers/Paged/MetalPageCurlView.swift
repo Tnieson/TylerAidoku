@@ -73,7 +73,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let spread = renderer.image { context in
             UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
+            context.cgContext.fill(CGRect(origin: .zero, size: size))
 
             let firstRect = CGRect(
                 x: 0,
@@ -94,7 +94,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         // A blank reverse side is intentional for the first prototype.
         let blankBack = renderer.image { context in
             UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
+            context.cgContext.fill(CGRect(origin: .zero, size: size))
         }
         setPageImages(front: spread, back: blankBack)
     }
