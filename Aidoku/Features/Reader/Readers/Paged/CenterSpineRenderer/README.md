@@ -42,7 +42,7 @@ Do not copy Panels' proprietary implementation. Implement the observed interacti
 
 - Added an isolated `MTKView` renderer and Metal shader under `Paged/CenterSpine/`.
 - Added two independent page meshes, per-leaf drag progress/direction, a fixed 12-point center gutter with a gradient spine shadow, and aspect-fit page sizing.
-- Added an `onPageTurn` callback seam; it is not connected to Aidoku navigation.
+- Connected completed-turn callbacks to Aidoku's existing adjacent-page navigation path.
 - Replaced the initial placeholder bend with a cylindrical page-wrap approximation and shaded curl surface.
 - Gestures beginning in the center gutter are rejected so the spine remains stationary and non-interactive.
 - Page undersides are intentionally rendered as plain, opaque warm paper; no reverse-side manga images are required.
