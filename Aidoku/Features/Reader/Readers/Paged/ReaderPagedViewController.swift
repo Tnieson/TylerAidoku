@@ -61,6 +61,7 @@ class ReaderPagedViewController: BaseObservingViewController {
     private var nextChapter: AidokuRunner.Chapter?
 
     private lazy var pageViewController = makePageViewController()
+    private lazy var foldPanGesture = UIPanGestureRecognizer(target: self, action: #selector(handleFoldPan(_:)))
 
     func makePageViewController() -> UIPageViewController {
         UIPageViewController(
@@ -87,6 +88,9 @@ class ReaderPagedViewController: BaseObservingViewController {
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
+        foldPanGesture.cancelsTouchesInView = false
+        foldPanGesture.maximumNumberOfTouches = 1
+        pageViewController.view.addGestureRecognizer(foldPanGesture)
 
         updatePageLayout()
     }
@@ -184,6 +188,28 @@ class ReaderPagedViewController: BaseObservingViewController {
                 default: return false
             }
         }()
+        let useFoldGestures = usesDoublePages && readingMode != .vertical
+        foldPanGesture.isEnabled = useFoldGestures
+        pageViewController.gestureRecognizers.forEach { $0.isEnabled = !useFoldGestures }
+    }
+
+    @objc private func handleFoldPan(_ gesture: UIPanGestureRecognizer) {
+        guard usesDoublePages, readingMode != .vertical else { return }
+        guard gesture.state == .ended else { return }
+
+        let translation = gesture.translation(in: pageViewController.view)
+        let velocity = gesture.velocity(in: pageViewController.view)
+        guard abs(translation.x) > 45 || abs(velocity.x) > 220 else { return }
+
+        // In RTL reading, a left swipe advances; in LTR, a right swipe advances.
+        let movingAfter = readingMode == .rtl ? translation.x < 0 : translation.x > 0
+        guard let current = pageViewController.viewControllers?.first else { return }
+        let target = movingAfter
+            ? pageViewController.dataSource?.pageViewController(pageViewController, viewControllerAfter: current)
+            : pageViewController.dataSource?.pageViewController(pageViewController, viewControllerBefore: current)
+        guard let target, let index = getIndex(of: target, pos: .first) else { return }
+
+        move(toPage: pageIndex(from: index), animated: true, resetGesture: false)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
