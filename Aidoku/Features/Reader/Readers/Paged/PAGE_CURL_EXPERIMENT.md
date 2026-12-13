@@ -23,3 +23,9 @@ The existing page controllers now expose transition snapshots:
 - `ReaderDoublePageViewController.makeCurlSheetSnapshot()` captures both pages and their center gutter as one image at screen scale.
 
 These are the intended source textures for the same Metal curl engine in single- and double-page modes. They deliberately do not change the production navigation path yet. The next step is a transition coordinator that places the next page/spread underneath the curl, disables conflicting UIKit swipe handling only while the custom gesture owns the turn, and commits the turn through the existing page-index/navigation logic.
+
+## Under-page rendering
+
+The Metal view now accepts an optional `underPageImage` (or `underPage` when composing a spread). When provided, it draws that image as a full-screen background pass before drawing the deforming sheet mesh. This is the required layering model for the next spread to become visible as the current sheet curls away.
+
+The background texture is optional for isolated renderer tests. Production integration must always provide the adjacent page/spread texture and update it before a gesture begins.
