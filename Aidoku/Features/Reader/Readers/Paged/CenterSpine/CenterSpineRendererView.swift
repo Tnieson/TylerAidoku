@@ -291,14 +291,45 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         setNeedsDisplay()
     }
 
+    private func pageFrame(for pageIndex: Int) -> CGRect? {
+        guard
+            pageTextures.indices.contains(pageIndex),
+            let texture = pageTextures[pageIndex],
+            bounds.width > gutterWidth,
+            bounds.height > 0
+        else { return nil }
+
+        let leafWidth = (bounds.width - gutterWidth) / 2
+        let leafAspect = leafWidth / bounds.height
+        let imageAspect = CGFloat(texture.width) / CGFloat(max(texture.height, 1))
+        let widthScale = min(1, imageAspect / max(leafAspect, 0.001))
+        let heightScale = min(1, leafAspect / max(imageAspect, 0.001))
+        let pageWidth = leafWidth * widthScale
+        let pageHeight = bounds.height * heightScale
+        let x = pageIndex == 0
+            ? bounds.midX - gutterWidth / 2 - pageWidth
+            : bounds.midX + gutterWidth / 2
+        return CGRect(
+            x: x,
+            y: bounds.midY - pageHeight / 2,
+            width: pageWidth,
+            height: pageHeight
+        )
+    }
+
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard bounds.width > gutterWidth, hasPages else { return false }
-        let touchX = touch.location(in: self).x
-        guard abs(touchX - bounds.midX) > gutterWidth / 2 else {
+        let location = touch.location(in: self)
+        guard abs(location.x - bounds.midX) > gutterWidth / 2 else {
             activePage = nil
             return false
         }
-        activePage = touchX < bounds.midX ? 0 : 1
+        let pageIndex = location.x < bounds.midX ? 0 : 1
+        guard pageFrame(for: pageIndex)?.contains(location) == true else {
+            activePage = nil
+            return false
+        }
+        activePage = pageIndex
         return true
     }
 
