@@ -47,6 +47,11 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     var onPageTurn: ((Bool) -> Void)?
     var onCurlBegan: ((Bool) -> Void)?
     var onCurlFinished: (() -> Void)?
+    var canTurn: ((Bool) -> Bool)?
+
+    override var isHidden: Bool {
+        didSet { isPaused = isHidden }
+    }
     var forwardUnderPageImage: UIImage? {
         didSet { forwardUnderPageTexture = makeTexture(from: forwardUnderPageImage) }
     }
@@ -268,7 +273,9 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: pan.view ?? self)
-        return abs(velocity.x) > abs(velocity.y)
+        guard abs(velocity.x) > abs(velocity.y) else { return false }
+        let physicalForward = velocity.x < 0
+        return canTurn?(physicalForward) ?? true
     }
 
     private func makeTexture(from image: UIImage?) -> MTLTexture? {
