@@ -5,6 +5,7 @@
 //  Created by Skitty on 8/19/22.
 //
 
+import MetalKit
 import UIKit
 
 class ReaderDoublePageViewController: BaseObservingViewController {
@@ -275,7 +276,10 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             let renderer = centerSpineRenderer,
             let firstImage = firstPageController.pageView?.imageView.image,
             let secondImage = secondPageController.pageView?.imageView.image
-        else { return }
+        else {
+            centerSpineRenderer?.clearPages()
+            return
+        }
 
         let leftImage = direction == .ltr ? firstImage : secondImage
         let rightImage = direction == .ltr ? secondImage : firstImage
