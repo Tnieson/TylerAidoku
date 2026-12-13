@@ -52,6 +52,13 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     private var animationTargetProgress: Float = 0
     private var animationCompletesTurn = false
     private var animationTurnDirection = false
+    private weak var gestureHostView: UIView?
+    private var pagePanGesture: UIPanGestureRecognizer?
+
+    var canBeginPageTurn: (() -> Bool)?
+    var onCurlStateChanged: ((Bool) -> Void)?
+
+    var hasPages: Bool { pageTextures.allSatisfy { $0 != nil } }
 
     /// Called after a drag crosses the page-turn threshold.
     /// The first argument is 0 for the left leaf and 1 for the right leaf.
@@ -92,9 +99,6 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         buildIndexBuffer(device: device)
         buildPipeline(device: device)
 
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        pan.delegate = self
-        addGestureRecognizer(pan)
     }
 
     override func layoutSubviews() {
@@ -105,6 +109,33 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             width: gutterWidth,
             height: bounds.height
         )
+    }
+
+    /// Installs the horizontal curl gesture on the existing zoom container.
+    /// The Metal view itself stays non-interactive so the underlying page views
+    /// continue receiving OCR, dictionary, and accessibility interactions.
+    func attachPanGesture(to hostView: UIView) {
+        if let pagePanGesture {
+            gestureHostView?.removeGestureRecognizer(pagePanGesture)
+        }
+        gestureHostView = hostView
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.delegate = self
+        pan.cancelsTouchesInView = false
+        pan.delaysTouchesBegan = false
+        pan.delaysTouchesEnded = false
+        hostView.addGestureRecognizer(pan)
+        pagePanGesture = pan
+    }
+
+    func resetCurl() {
+        animationDisplayLink?.invalidate()
+        animationDisplayLink = nil
+        animationPage = nil
+        activePage = nil
+        curlProgress = [0, 0]
+        onCurlStateChanged?(false)
+        setNeedsDisplay()
     }
 
     /// Supplies the current facing pages. Images are uploaded as Metal textures.
@@ -258,7 +289,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard bounds.width > gutterWidth else { return false }
+        guard bounds.width > gutterWidth, hasPages else { return false }
         let touchX = touch.location(in: self).x
         guard abs(touchX - bounds.midX) > gutterWidth / 2 else {
             activePage = nil
@@ -266,6 +297,26 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         }
         activePage = touchX < bounds.midX ? 0 : 1
         return true
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard canBeginPageTurn?() ?? true,
+              let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+        let velocity = pan.velocity(in: self)
+        return abs(velocity.x) > abs(velocity.y) * 1.15
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        // The host scroll view is disabled while a spread is displayed; allow
+        // its pan recognizer to coexist without stealing taps from page content.
+        if let scrollView = gestureRecognizer.view as? UIScrollView,
+           otherGestureRecognizer === scrollView.panGestureRecognizer {
+            return true
+        }
+        return false
     }
 
     private func animateCurl(page: Int, to target: Float, completesTurn: Bool, turnDirection: Bool) {
@@ -306,6 +357,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             onPageTurn?(page, animationTurnDirection)
         }
         curlProgress[page] = 0
+        onCurlStateChanged?(false)
         setNeedsDisplay()
     }
 
@@ -315,6 +367,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         switch gesture.state {
         case .began:
             dragStartProgress = curlProgress[page]
+            onCurlStateChanged?(true)
         case .changed:
             let translation = Float(gesture.translation(in: self).x / pageWidth)
             curlProgress[page] = min(max(dragStartProgress + abs(translation), 0), 1)
