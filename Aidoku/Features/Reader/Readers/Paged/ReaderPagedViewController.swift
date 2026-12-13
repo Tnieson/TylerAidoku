@@ -55,6 +55,10 @@ class ReaderPagedViewController: BaseObservingViewController {
     private var pendingSpreadRebuild = false
     private lazy var metalCurlView = MetalPageCurlView(frame: .zero)
     private var curlTargetPage: Int?
+    private var curlForwardTargetImage: UIImage?
+    private var curlBackwardTargetImage: UIImage?
+    private var curlForwardTargetPage: Int?
+    private var curlBackwardTargetPage: Int?
 
     private var dictionaryOverlayTapHandler: ((String, String, CGRect, [CGRect]) -> Void)?
     private var dictionaryOverlayInteractionMode: DictionaryOverlayInteractionMode = .none
@@ -101,7 +105,13 @@ class ReaderPagedViewController: BaseObservingViewController {
             metalCurlView.bottomAnchor.constraint(equalTo: pageViewController.view.bottomAnchor)
         ])
         metalCurlView.installGesture(on: pageViewController.view)
-        metalCurlView.onPageTurn = { [weak self] forward in
+        metalCurlView.onCurlBegan = { [weak self] physicalForward in
+            guard let self else { return }
+            let targetIsNext = readingMode == .rtl ? !physicalForward : physicalForward
+            metalCurlView.underPageImage = targetIsNext ? curlForwardTargetImage : curlBackwardTargetImage
+            curlTargetPage = targetIsNext ? curlForwardTargetPage : curlBackwardTargetPage
+        }
+        metalCurlView.onPageTurn = { [weak self] _ in
             guard let self, let target = curlTargetPage else { return }
             curlTargetPage = nil
             move(toPage: target, animated: false, resetGesture: true)
@@ -471,41 +481,40 @@ extension ReaderPagedViewController {
             return
         }
 
-        let isForwardDirection = readingMode != .rtl
-        let targetController = isForwardDirection
+        guard let currentImage = curlSnapshot(for: current) else {
+            metalCurlView.isHidden = true
+            curlTargetPage = nil
+            return
+        }
+
+        let forwardController = readingMode == .rtl
+            ? getPageController(before: current)
+            : getPageController(after: current)
+        let backwardController = readingMode == .rtl
             ? getPageController(after: current)
             : getPageController(before: current)
-        guard let targetController,
-              let currentImage = curlSnapshot(for: current),
-              let targetImage = curlSnapshot(for: targetController) else {
-            metalCurlView.isHidden = true
-            curlTargetPage = nil
-            return
-        }
 
-        guard let targetIndex = getIndex(of: targetController, pos: .first) else {
-            metalCurlView.isHidden = true
-            curlTargetPage = nil
-            return
-        }
-
-        let targetPage = pageIndex(from: targetIndex)
-        guard targetPage >= 0, targetPage <= displayPageCount + 1 else {
-            metalCurlView.isHidden = true
-            curlTargetPage = nil
-            return
-        }
+        let forwardImage = forwardController.flatMap { curlSnapshot(for: $0) }
+        let backwardImage = backwardController.flatMap { curlSnapshot(for: $0) }
+        let forwardIndex = forwardController.flatMap { getIndex(of: $0, pos: .first) }
+        let backwardIndex = backwardController.flatMap { getIndex(of: $0, pos: .first) }
 
         metalCurlView.frame = pageViewController.view.bounds
         metalCurlView.pageImage = currentImage
         metalCurlView.backPageImage = nil
-        metalCurlView.underPageImage = targetImage
+        metalCurlView.forwardUnderPageImage = forwardImage
+        metalCurlView.backwardUnderPageImage = backwardImage
+        curlForwardTargetImage = forwardImage
+        curlBackwardTargetImage = backwardImage
+        curlForwardTargetPage = forwardIndex.map { pageIndex(from: $0) }
+        curlBackwardTargetPage = backwardIndex.map { pageIndex(from: $0) }
+        curlTargetPage = nil
         metalCurlView.isHidden = true
-        curlTargetPage = targetPage
     }
 
     private func curlSnapshot(for controller: UIViewController) -> UIImage? {
         controller.loadViewIfNeeded()
+        controller.view.frame = pageViewController.view.bounds
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
 
