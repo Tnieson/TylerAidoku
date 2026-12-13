@@ -418,10 +418,7 @@ extension ReaderPagedViewController {
         // The experimental center-spine renderer owns horizontal gestures
         // while a double-page spread is visible. Keep UIKit's page-curl
         // recognizers for single-page and vertical reading only.
-        let usesCenterSpine = targetViewController is ReaderDoublePageViewController
-        pageViewController.gestureRecognizers.forEach {
-            $0.isEnabled = !usesCenterSpine
-        }
+        updatePageCurlGestureAvailability(for: targetViewController)
 
         let previousViewControllers = pageViewController.viewControllers ?? []
         pageViewController.setViewControllers(
@@ -435,6 +432,13 @@ extension ReaderPagedViewController {
                 previousViewControllers: previousViewControllers,
                 transitionCompleted: completed
             )
+        }
+    }
+
+    private func updatePageCurlGestureAvailability(for viewController: UIViewController?) {
+        let usesCenterSpine = (viewController as? ReaderDoublePageViewController)?.hasCenterSpineRenderer ?? false
+        pageViewController.gestureRecognizers.forEach {
+            $0.isEnabled = !usesCenterSpine
         }
     }
 
@@ -1013,6 +1017,7 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
         isTransitioning = false
         setLiveTextButtonHidden(delegate?.barsHidden ?? false)
         if completed {
+            updatePageCurlGestureAvailability(for: pageViewController.viewControllers?.first)
             for viewController in previousViewControllers {
                 if let pageController = viewController as? ReaderPageViewController {
                     pageController.pageView?.clearLiveTextSelection()
