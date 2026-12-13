@@ -53,6 +53,7 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         pageStack.axis = .horizontal
         pageStack.distribution = .fillEqually
         pageStack.alignment = .center
+        pageStack.spacing = 12
         pageStack.translatesAutoresizingMaskIntoConstraints = false
         zoomView.addSubview(pageStack)
         zoomView.zoomView = pageStack
@@ -180,6 +181,16 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             ]
             NSLayoutConstraint.activate(constraints)
             controller.doublePageRestorationConstraints = constraints
+        }
+    }
+
+    /// Captures both visible pages and their center gutter as one continuous sheet texture.
+    /// The Metal curl renderer can then deform the complete spread as a single surface.
+    func makeSpreadSnapshot() -> UIImage? {
+        guard pageStack.bounds.width > 0, pageStack.bounds.height > 0 else { return nil }
+        let renderer = UIGraphicsImageRenderer(bounds: pageStack.bounds)
+        return renderer.image { context in
+            pageStack.layer.render(in: context.cgContext)
         }
     }
 
