@@ -9,6 +9,8 @@ struct CurlUniforms {
 struct CurlVertexOut {
     float4 position [[position]];
     float2 uv;
+    float curlAngle;
+    float depth;
 };
 
 vertex CurlVertexOut pageCurlVertex(uint vertexID [[vertex_id]],
@@ -35,34 +37,49 @@ vertex CurlVertexOut pageCurlVertex(uint vertexID [[vertex_id]],
     float edge = direction > 0.0 ? 1.0 - 2.0 * progress : -1.0 + 2.0 * progress;
     float distanceFromFold = max((x - edge) * direction, 0.0);
 
+    // A cylindrical bend gives the sheet a real curved surface. Once the
+    // sheet passes the halfway point, the reverse texture becomes visible.
     float theta = min(distanceFromFold / radius, M_PI_F);
     float curledX = edge + direction * radius * sin(theta);
     float depth = radius * (1.0 - cos(theta));
 
     float beyondCurl = max(distanceFromFold - M_PI_F * radius, 0.0);
     if (distanceFromFold > M_PI_F * radius) {
-        // After wrapping halfway around the cylinder, the sheet continues
-        // flat on its reverse side, travelling back across the fold.
         curledX = edge - direction * beyondCurl;
         depth = 0.0;
     }
 
     float2 finalPosition = float2(mix(x, curledX, step(0.0001, distanceFromFold)), y);
     CurlVertexOut out;
-    out.position = float4(finalPosition.x, finalPosition.y, depth * 0.18, 1.0);
+    out.position = float4(finalPosition.x, finalPosition.y, depth * 0.22, 1.0);
     out.uv = uv;
+    out.curlAngle = theta;
+    out.depth = depth;
     return out;
 }
 
 fragment float4 pageCurlFragment(CurlVertexOut in [[stage_in]],
-                                 bool frontFacing [[ front_facing ]],
+                                 constant CurlUniforms& uniforms [[buffer(0)]],
                                  texture2d<float> frontTexture [[texture(0)]],
                                  texture2d<float> backTexture [[texture(1)]]) {
     constexpr sampler pageSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    bool showingBack = in.curlAngle > (M_PI_F * 0.5);
     float2 uv = in.uv;
-    if (!frontFacing) {
+    if (showingBack) {
         uv.x = 1.0 - uv.x;
-        return backTexture.sample(pageSampler, uv);
     }
-    return frontTexture.sample(pageSampler, uv);
+
+    float4 color = showingBack
+        ? backTexture.sample(pageSampler, uv)
+        : frontTexture.sample(pageSampler, uv);
+
+    // Softly shade the curved paper and add a narrow contact shadow at the fold.
+    float radius = max(uniforms.geometry.x, 0.025);
+    float curveShade = 1.0 - 0.24 * smoothstep(0.0, radius, in.depth);
+    float foldDistance = abs(in.position.x - (uniforms.progress.y > 0.0
+        ? 1.0 - 2.0 * uniforms.progress.x
+        : -1.0 + 2.0 * uniforms.progress.x));
+    float foldShadow = 1.0 - 0.18 * (1.0 - smoothstep(0.0, radius * 1.6, foldDistance));
+    color.rgb *= curveShade * foldShadow;
+    return color;
 }
