@@ -108,6 +108,18 @@ class ReaderPagedViewController: BaseObservingViewController {
         pageViewController.isDoubleSided = usesCenterSpine
         pageViewController.delegate = self
         pageViewController.dataSource = self
+
+        // Install a valid initial controller set before the page controller is
+        // attached or presented. UIKit may ask for the spine during appearance;
+        // that delegate callback must only report the already-selected spine.
+        if usesCenterSpine {
+            pageViewController.setViewControllers(
+                centerSpineControllers(for: currentPage),
+                direction: .forward,
+                animated: false
+            )
+        }
+
         add(child: pageViewController)
     }
 
@@ -1277,36 +1289,11 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
         _ pageViewController: UIPageViewController,
         spineLocationFor orientation: UIInterfaceOrientation
     ) -> UIPageViewController.SpineLocation {
-        // Match the spine selected when this controller was constructed.
-        // UIKit's spineLocation callback is not an orientation-switch mechanism:
-        // a change of layout recreates the page controller in move(toPage:).
-        let page = max(0, min(currentPage, displayPageCount + 1))
-        // Read the controller's stored configuration, not the current bounds:
-        // during rotation UIKit can ask the old controller for its spine before
-        // move(toPage:) replaces it with one built for the new orientation.
-        if pageViewController.isDoubleSided {
-            // A newly presented reader may not have chapter pages yet. The
-            // center-spine builder supplies a valid two-controller placeholder
-            // pair until the real pages are installed.
-            pageViewController.setViewControllers(
-                centerSpineControllers(for: page),
-                direction: .forward,
-                animated: false
-            )
-            return .mid
-        }
-
-        guard !pageViewControllers.isEmpty else { return .min }
-        let pageControllerIndex = min(
-            page + (previousChapter != nil ? 1 : 0),
-            pageViewControllers.count - 1
-        )
-        pageViewController.setViewControllers(
-            [pageViewControllers[pageControllerIndex]],
-            direction: .forward,
-            animated: false
-        )
-        return .min
+        // This callback is queried by UIKit while it is resolving the page
+        // controller's appearance/rotation. Do not mutate its visible
+        // controllers here; the initial set is installed in configure(), and
+        // subsequent page changes are handled by move(toPage:).
+        return pageViewController.isDoubleSided ? .mid : .min
     }
 
     func pageViewController(
