@@ -43,5 +43,7 @@ Do not copy Panels' proprietary implementation. Implement the observed interacti
 - Added an isolated `MTKView` renderer and Metal shader under `Paged/CenterSpine/`.
 - Added two independent page meshes, per-leaf drag progress/direction, a fixed 12-point center gutter with a gradient spine shadow, and aspect-fit page sizing.
 - Added an `onPageTurn` callback seam; it is not connected to Aidoku navigation.
-- The renderer currently uses a simple cylindrical deformation approximation. It is not yet a complete book-curl effect: back-face rendering, realistic page underside/shading, snap animation, and robust cancellation still need work.
+- Replaced the initial placeholder bend with a cylindrical page-wrap approximation, shaded curl surface, and a paper-colored underside.
+- Gestures beginning in the center gutter are rejected so the spine remains stationary and non-interactive.
+- The underside is currently a paper tint, not the actual reverse-side manga page. Snap animation, robust cancellation, and full book-turn geometry still need work.
 - No build has been started, and no simulator or device behavior has been verified. The normal reader path and fallback have not been changed.
