@@ -21,6 +21,14 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     let firstPageController: ReaderPageViewController
     let secondPageController: ReaderPageViewController
 
+    /// Receives a completed experimental center-spine drag.
+    /// `draggedRight` describes finger movement, not reading direction.
+    var onCenterSpinePageTurn: ((Int, Bool) -> Void)?
+
+    func reportCenterSpinePageTurn(leaf: Int, draggedRight: Bool) {
+        onCenterSpinePageTurn?(leaf, draggedRight)
+    }
+
     private lazy var firstReloadButton = UIButton(type: .roundedRect)
     private lazy var secondReloadButton = UIButton(type: .roundedRect)
 
