@@ -228,6 +228,9 @@ class ReaderPagedViewController: BaseObservingViewController {
 
         if usesAutoPageLayout {
             usesDoublePages = size.width > size.height
+            let useFoldGestures = usesDoublePages && readingMode != .vertical
+            foldPanGesture.isEnabled = useFoldGestures
+            pageViewController.gestureRecognizers.forEach { $0.isEnabled = !useFoldGestures }
             refreshChapter(startPage: currentPage)
         }
     }
@@ -501,7 +504,7 @@ extension ReaderPagedViewController {
 
         let renderer = UIGraphicsImageRenderer(bounds: bounds)
         let image = renderer.image { context in
-            snapshot.drawHierarchy(in: bounds, afterScreenUpdates: false)
+            snapshot.layer.render(in: context.cgContext)
         }
         snapshot.removeFromSuperview()
 
