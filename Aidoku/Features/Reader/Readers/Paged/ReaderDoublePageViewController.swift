@@ -184,6 +184,18 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         }
     }
 
+    /// Captures the complete spread as one page surface, retaining the center gutter.
+    /// This is the preferred texture source for a two-page curl transition.
+    func makeCurlSheetSnapshot() -> UIImage? {
+        guard isViewLoaded, pageStack.bounds.width > 0, pageStack.bounds.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(bounds: pageStack.bounds, format: format).image { context in
+            pageStack.layer.render(in: context.cgContext)
+        }
+    }
+
     /// Captures both visible pages and their center gutter as one continuous sheet texture.
     /// The Metal curl renderer can then deform the complete spread as a single surface.
     func makeSpreadSnapshot() -> UIImage? {
