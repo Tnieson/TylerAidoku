@@ -194,12 +194,12 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     func makeCurlSheetSnapshot() -> UIImage? {
         guard isViewLoaded else { return nil }
         installPageViewsInStack()
-        guard pageStack.bounds.width > 0, pageStack.bounds.height > 0 else { return nil }
+        guard view.bounds.width > 0, view.bounds.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = UIScreen.main.scale
         format.opaque = true
-        return UIGraphicsImageRenderer(bounds: pageStack.bounds, format: format).image { context in
-            pageStack.layer.render(in: context.cgContext)
+        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
+            view.layer.render(in: context.cgContext)
         }
     }
 
