@@ -415,6 +415,14 @@ extension ReaderPagedViewController {
             }
         }
 
+        // The experimental center-spine renderer owns horizontal gestures
+        // while a double-page spread is visible. Keep UIKit's page-curl
+        // recognizers for single-page and vertical reading only.
+        let usesCenterSpine = targetViewController is ReaderDoublePageViewController
+        pageViewController.gestureRecognizers.forEach {
+            $0.isEnabled = !usesCenterSpine
+        }
+
         let previousViewControllers = pageViewController.viewControllers ?? []
         pageViewController.setViewControllers(
             [targetViewController],
