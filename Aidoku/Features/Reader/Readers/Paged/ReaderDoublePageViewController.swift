@@ -106,7 +106,7 @@ class ReaderDoublePageViewController: BaseObservingViewController {
                     && !self.zoomView.zoomEnabled
                     && renderer.hasPages
             }
-            renderer.attachPanGesture(to: zoomView)
+            renderer.attachPanGesture(to: pageStack)
             pageStack.addSubview(renderer)
             NSLayoutConstraint.activate([
                 renderer.topAnchor.constraint(equalTo: pageStack.topAnchor),
