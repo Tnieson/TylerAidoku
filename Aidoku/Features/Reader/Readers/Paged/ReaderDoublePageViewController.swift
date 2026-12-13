@@ -125,6 +125,10 @@ class ReaderDoublePageViewController: BaseObservingViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        installPageViewsInStack()
+    }
+
+    private func installPageViewsInStack() {
         guard
             let firstPageView = firstPageController.pageView,
             let secondPageView = secondPageController.pageView
@@ -133,13 +137,10 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         firstPageController.zoomView?.setZoomScale(1, animated: false)
         secondPageController.zoomView?.setZoomScale(1, animated: false)
 
-        if
-            !firstPageView.isDescendant(of: pageStack)
-                || !secondPageView.isDescendant(of: pageStack)
-        {
-            for view in pageStack.arrangedSubviews {
-                pageStack.removeArrangedSubview(view)
-                view.removeFromSuperview()
+        if !firstPageView.isDescendant(of: pageStack) || !secondPageView.isDescendant(of: pageStack) {
+            for arrangedView in pageStack.arrangedSubviews {
+                pageStack.removeArrangedSubview(arrangedView)
+                arrangedView.removeFromSuperview()
             }
 
             for controller in [firstPageController, secondPageController] {
@@ -154,11 +155,15 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             let orderedViews = direction == .ltr
                 ? [firstPageView, secondPageView]
                 : [secondPageView, firstPageView]
-            for view in orderedViews {
-                pageStack.addArrangedSubview(view)
+            for pageView in orderedViews {
+                pageStack.addArrangedSubview(pageView)
             }
         }
         NSLayoutConstraint.activate(pageLayoutConstraints)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        pageStack.setNeedsLayout()
+        pageStack.layoutIfNeeded()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -187,7 +192,9 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     /// Captures the complete spread as one page surface, retaining the center gutter.
     /// This is the preferred texture source for a two-page curl transition.
     func makeCurlSheetSnapshot() -> UIImage? {
-        guard isViewLoaded, pageStack.bounds.width > 0, pageStack.bounds.height > 0 else { return nil }
+        guard isViewLoaded else { return nil }
+        installPageViewsInStack()
+        guard pageStack.bounds.width > 0, pageStack.bounds.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = UIScreen.main.scale
         format.opaque = true
