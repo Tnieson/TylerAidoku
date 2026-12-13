@@ -270,6 +270,17 @@ class ReaderPageViewController: BaseObservingViewController {
         imageAspectRatio = nil
     }
 
+    /// Captures the displayed page at screen scale for use as a transition texture.
+    func makePageSnapshot() -> UIImage? {
+        guard case .page = type, view.bounds.width > 0, view.bounds.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
+            view.layer.render(in: context.cgContext)
+        }
+    }
+
     /// Check if this is a wide image (aspect ratio > 1)
     var isWideImage: Bool {
         guard let imageAspectRatio else { return false }
