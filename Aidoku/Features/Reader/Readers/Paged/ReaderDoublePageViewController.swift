@@ -53,6 +53,8 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         pageStack.axis = .horizontal
         pageStack.distribution = .fillEqually
         pageStack.alignment = .center
+        // Keep a visible gutter between the two pages in a spread.
+        pageStack.spacing = 12
         pageStack.translatesAutoresizingMaskIntoConstraints = false
         zoomView.addSubview(pageStack)
         zoomView.zoomView = pageStack
