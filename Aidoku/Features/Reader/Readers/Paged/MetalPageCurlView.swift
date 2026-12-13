@@ -34,6 +34,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     private var settleTargetProgress: Float = 0
     private var settleDuration: CFTimeInterval = 0
     private var settleCompletes = false
+    private weak var gestureHostView: UIView?
     private var uniforms = Uniforms(
         progress: SIMD4<Float>(0, 1, 1, 0),
         geometry: SIMD4<Float>(0.12, 1, 0, 0)
@@ -41,6 +42,17 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
     /// Called after a completed turn. A value of true means forward.
     var onPageTurn: ((Bool) -> Void)?
+    var onCurlFinished: (() -> Void)?
+
+    /// Installs the drag recognizer on the host reader so normal taps/zoom remain available at rest.
+    func installGesture(on hostView: UIView) {
+        guard gestureHostView !== hostView else { return }
+        gestureHostView = hostView
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        pan.delegate = self
+        pan.maximumNumberOfTouches = 1
+        hostView.addGestureRecognizer(pan)
+    }
 
     var pageImage: UIImage? {
         didSet { frontTexture = makeTexture(from: pageImage) }
@@ -170,7 +182,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     }
 
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-        let translation = gesture.translation(in: self)
+        let host = gesture.view ?? gestureHostView ?? self
+        let translation = gesture.translation(in: host)
 
         switch gesture.state {
         case .began:
@@ -181,7 +194,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
             guard abs(translation.x) > abs(translation.y) else { return }
             let forward = translation.x < 0
             direction = forward ? 1 : -1
-            progress = Float(min(abs(translation.x) / max(bounds.width, 1), 1))
+            isHidden = false
+            progress = Float(min(abs(translation.x) / max(host.bounds.width, 1), 1))
         case .ended:
             let velocity = gesture.velocity(in: self).x
             let velocityCompletes = direction > 0 ? velocity < -450 : velocity > 450
@@ -221,6 +235,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
             onPageTurn?(direction > 0)
         }
         progress = 0
+        isHidden = true
+        onCurlFinished?()
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -230,7 +246,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
-        let velocity = pan.velocity(in: self)
+        let velocity = pan.velocity(in: pan.view ?? self)
         return abs(velocity.x) > abs(velocity.y)
     }
 
