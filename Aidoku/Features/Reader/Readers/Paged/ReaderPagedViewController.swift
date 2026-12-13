@@ -72,11 +72,20 @@ class ReaderPagedViewController: BaseObservingViewController {
     private lazy var pageViewController = makePageViewController()
 
     func makePageViewController() -> UIPageViewController {
-        UIPageViewController(
+        // UIKit's spine is fixed when a page-curl controller is created. A
+        // centre-spine controller must be born with both the .mid option and
+        // double-sided mode; changing either later can crash during appearance.
+        let spine: UIPageViewController.SpineLocation = usesCenterSpine ? .mid : .min
+        let options: [UIPageViewController.OptionsKey: Any] = [
+            .spineLocation: spine.rawValue
+        ]
+        let controller = UIPageViewController(
             transitionStyle: readingMode == .vertical ? .scroll : .pageCurl,
             navigationOrientation: readingMode == .vertical ? .vertical : .horizontal,
-            options: nil
+            options: options
         )
+        controller.isDoubleSided = usesCenterSpine
+        return controller
     }
 
     init(
@@ -94,10 +103,9 @@ class ReaderPagedViewController: BaseObservingViewController {
 
     override func configure() {
         updatePageLayout()
-        // Keep the page controller single-sided until a complete two-controller
-        // spread has been installed. Enabling double-sided mode before that can
-        // make UIKit resolve a middle spine with an incomplete controller pair.
-        pageViewController.isDoubleSided = false
+        // The spine and double-sided state are selected together at creation
+        // and remain invariant for this controller's lifetime.
+        pageViewController.isDoubleSided = usesCenterSpine
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
@@ -470,10 +478,6 @@ extension ReaderPagedViewController {
                 previousViewControllers: previousViewControllers,
                 transitionCompleted: completed
             )
-        }
-        // Install the complete pair before asking UIKit to manage a center spine.
-        if usesCenterSpine {
-            pageViewController.isDoubleSided = true
         }
     }
 
@@ -1273,35 +1277,29 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
         _ pageViewController: UIPageViewController,
         spineLocationFor orientation: UIInterfaceOrientation
     ) -> UIPageViewController.SpineLocation {
-        // UIKit may ask for the spine during the reader's first appearance,
-        // before the chapter has supplied any page controllers. Keep that
-        // initial state single-sided; never briefly advertise a middle spine
-        // without the two controllers required to populate it.
-        guard !pageViewControllers.isEmpty else {
-            pageViewController.isDoubleSided = false
-            return .min
-        }
-
-        let shouldUseCenterSpine = usesDoublePages && readingMode != .vertical && orientation.isLandscape
-        // Do not enable a middle spine until its two controllers are installed.
-        if !shouldUseCenterSpine {
-            pageViewController.isDoubleSided = false
-        }
+        // Match the spine selected when this controller was constructed.
+        // UIKit's spineLocation callback is not an orientation-switch mechanism:
+        // a change of layout recreates the page controller in move(toPage:).
         let page = max(0, min(currentPage, displayPageCount + 1))
-        if shouldUseCenterSpine {
-            // UIKit asks for the spine while preparing its pending controllers.
-            // Supply both sides first, then enable double-sided mode.
+        if usesCenterSpine {
+            // A newly presented reader may not have chapter pages yet. The
+            // center-spine builder supplies a valid two-controller placeholder
+            // pair until the real pages are installed.
             pageViewController.setViewControllers(
                 centerSpineControllers(for: page),
                 direction: .forward,
                 animated: false
             )
-            pageViewController.isDoubleSided = true
             return .mid
         }
 
+        guard !pageViewControllers.isEmpty else { return .min }
+        let pageControllerIndex = min(
+            page + (previousChapter != nil ? 1 : 0),
+            pageViewControllers.count - 1
+        )
         pageViewController.setViewControllers(
-            [pageViewControllers[page + (previousChapter != nil ? 1 : 0)]],
+            [pageViewControllers[pageControllerIndex]],
             direction: .forward,
             animated: false
         )
