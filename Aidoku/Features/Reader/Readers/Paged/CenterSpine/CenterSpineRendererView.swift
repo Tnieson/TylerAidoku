@@ -316,7 +316,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     ) -> Bool {
         // The host scroll view is disabled while a spread is displayed; allow
         // its pan recognizer to coexist without stealing taps from page content.
-        if let scrollView = gestureRecognizer.view as? UIScrollView,
+        if let scrollView = gestureRecognizer.view?.superview as? UIScrollView,
            otherGestureRecognizer === scrollView.panGestureRecognizer {
             return true
         }
