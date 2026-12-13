@@ -53,6 +53,8 @@ class ReaderPagedViewController: BaseObservingViewController {
     private var isTransitioning = false
     private var programmaticMove = false
     private var pendingSpreadRebuild = false
+    private lazy var metalCurlView = MetalPageCurlView(frame: .zero)
+    private var curlTargetPage: Int?
 
     private var dictionaryOverlayTapHandler: ((String, String, CGRect, [CGRect]) -> Void)?
     private var dictionaryOverlayInteractionMode: DictionaryOverlayInteractionMode = .none
@@ -87,6 +89,26 @@ class ReaderPagedViewController: BaseObservingViewController {
         pageViewController.delegate = self
         pageViewController.dataSource = self
         add(child: pageViewController)
+
+        metalCurlView.translatesAutoresizingMaskIntoConstraints = false
+        metalCurlView.isHidden = true
+        metalCurlView.isUserInteractionEnabled = false
+        pageViewController.view.addSubview(metalCurlView)
+        NSLayoutConstraint.activate([
+            metalCurlView.topAnchor.constraint(equalTo: pageViewController.view.topAnchor),
+            metalCurlView.leadingAnchor.constraint(equalTo: pageViewController.view.leadingAnchor),
+            metalCurlView.trailingAnchor.constraint(equalTo: pageViewController.view.trailingAnchor),
+            metalCurlView.bottomAnchor.constraint(equalTo: pageViewController.view.bottomAnchor)
+        ])
+        metalCurlView.installGesture(on: pageViewController.view)
+        metalCurlView.onPageTurn = { [weak self] forward in
+            guard let self, let target = curlTargetPage else { return }
+            curlTargetPage = nil
+            move(toPage: target, animated: false, resetGesture: true)
+        }
+        metalCurlView.onCurlFinished = { [weak self] in
+            self?.refreshMetalCurlTextures()
+        }
 
         updatePageLayout()
     }
@@ -184,6 +206,11 @@ class ReaderPagedViewController: BaseObservingViewController {
                 default: return false
             }
         }()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        refreshMetalCurlTextures()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -428,6 +455,67 @@ extension ReaderPagedViewController {
                 transitionCompleted: completed
             )
         }
+    }
+
+    /// Prepares the custom curl surface from the currently visible page and its adjacent page.
+    /// The native reader remains responsible for page loading, indexing, bookmarks, and progress.
+    private func refreshMetalCurlTextures() {
+        guard
+            isViewLoaded,
+            let current = pageViewController.viewControllers?.first,
+            !isTransitioning,
+            readingMode != .vertical
+        else {
+            metalCurlView.isHidden = true
+            curlTargetPage = nil
+            return
+        }
+
+        let isForwardDirection = readingMode != .rtl
+        let targetController = isForwardDirection
+            ? getPageController(after: current)
+            : getPageController(before: current)
+        guard let targetController,
+              let currentImage = curlSnapshot(for: current),
+              let targetImage = curlSnapshot(for: targetController) else {
+            metalCurlView.isHidden = true
+            curlTargetPage = nil
+            return
+        }
+
+        guard let targetIndex = getIndex(of: targetController, pos: .first) else {
+            metalCurlView.isHidden = true
+            curlTargetPage = nil
+            return
+        }
+
+        let targetPage = pageIndex(from: targetIndex)
+        guard targetPage >= 0, targetPage <= displayPageCount + 1 else {
+            metalCurlView.isHidden = true
+            curlTargetPage = nil
+            return
+        }
+
+        metalCurlView.frame = pageViewController.view.bounds
+        metalCurlView.pageImage = currentImage
+        metalCurlView.backPageImage = nil
+        metalCurlView.underPageImage = targetImage
+        metalCurlView.isHidden = true
+        curlTargetPage = targetPage
+    }
+
+    private func curlSnapshot(for controller: UIViewController) -> UIImage? {
+        controller.loadViewIfNeeded()
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+
+        if let spread = controller as? ReaderDoublePageViewController {
+            return spread.makeCurlSheetSnapshot()
+        }
+        if let page = controller as? ReaderPageViewController {
+            return page.makePageSnapshot()
+        }
+        return nil
     }
 
     func loadPage(at index: Int) {
@@ -989,6 +1077,7 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
     ) {
         isTransitioning = false
         setLiveTextButtonHidden(delegate?.barsHidden ?? false)
+        refreshMetalCurlTextures()
         if completed {
             for viewController in previousViewControllers {
                 if let pageController = viewController as? ReaderPageViewController {
