@@ -8,7 +8,8 @@ struct CenterSpineUniforms {
     float progress;
     float direction;
     float gutter;
-    float2 padding;
+    float curlFromLeft;
+    float padding;
 };
 
 struct CenterSpineVertexIn {
@@ -31,9 +32,10 @@ vertex CenterSpineVertexOut centerSpineVertex(
     float v = in.position.y;
 
     float progress = clamp(uniforms.progress, 0.0, 1.0);
+    float edgeU = uniforms.curlFromLeft > 0.5 ? (1.0 - u) : u;
     float curlStart = 1.0 - progress;
     float curlT = progress > 0.0001
-        ? clamp((u - curlStart) / max(progress, 0.0001), 0.0, 1.0)
+        ? clamp((edgeU - curlStart) / max(progress, 0.0001), 0.0, 1.0)
         : 0.0;
     float angle = curlT * M_PI_F;
 
