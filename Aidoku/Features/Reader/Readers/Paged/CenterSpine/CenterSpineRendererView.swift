@@ -334,7 +334,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         return true
     }
 
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard canBeginPageTurn?() ?? true,
               let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
         let velocity = pan.velocity(in: self)
