@@ -27,7 +27,8 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         var progress: Float
         var direction: Float
         var gutter: Float
-        var padding: SIMD2<Float> = .zero
+        var curlFromLeft: Float
+        var padding: Float = 0
     }
 
     private let meshColumns = 48
@@ -222,7 +223,8 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
                 pageHeight: heightScale,
                 progress: curlProgress[pageIndex],
                 direction: curlDirection[pageIndex],
-                gutter: gutter
+                gutter: gutter,
+                curlFromLeft: pageIndex == 0 ? 1 : 0
             )
 
             encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
