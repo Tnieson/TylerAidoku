@@ -40,4 +40,8 @@ Do not copy Panels' proprietary implementation. Implement the observed interacti
 
 ## Current status
 
-Planning/integration boundary documented. No renderer code has been added, no build has been started, and no device behavior has been verified.
+- Added an isolated `MTKView` renderer and Metal shader under `Paged/CenterSpine/`.
+- Added two independent page meshes, per-leaf drag progress/direction, a fixed 12-point center gutter with a gradient spine shadow, and aspect-fit page sizing.
+- Added an `onPageTurn` callback seam; it is not connected to Aidoku navigation.
+- The renderer currently uses a simple cylindrical deformation approximation. It is not yet a complete book-curl effect: back-face rendering, realistic page underside/shading, snap animation, and robust cancellation still need work.
+- No build has been started, and no simulator or device behavior has been verified. The normal reader path and fallback have not been changed.
