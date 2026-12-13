@@ -23,6 +23,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     private var frontTexture: MTLTexture?
     private var backTexture: MTLTexture?
     private var underPageTexture: MTLTexture?
+    private var forwardUnderPageTexture: MTLTexture?
+    private var backwardUnderPageTexture: MTLTexture?
     private var backgroundPipeline: MTLRenderPipelineState?
     private var uniformBuffer: MTLBuffer?
     private var progress: Float = 0
@@ -42,7 +44,14 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
     /// Called after a completed turn. A value of true means forward.
     var onPageTurn: ((Bool) -> Void)?
+    var onCurlBegan: ((Bool) -> Void)?
     var onCurlFinished: (() -> Void)?
+    var forwardUnderPageImage: UIImage? {
+        didSet { forwardUnderPageTexture = makeTexture(from: forwardUnderPageImage) }
+    }
+    var backwardUnderPageImage: UIImage? {
+        didSet { backwardUnderPageTexture = makeTexture(from: backwardUnderPageImage) }
+    }
 
     /// Installs the drag recognizer on the host reader so normal taps/zoom remain available at rest.
     func installGesture(on hostView: UIView) {
@@ -193,7 +202,11 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         case .changed:
             guard abs(translation.x) > abs(translation.y) else { return }
             let forward = translation.x < 0
-            direction = forward ? 1 : -1
+            let changedDirection: Float = forward ? 1 : -1
+            if progress == 0 || direction != changedDirection {
+                direction = changedDirection
+                onCurlBegan?(forward)
+            }
             isHidden = false
             progress = Float(min(abs(translation.x) / max(host.bounds.width, 1), 1))
         case .ended:
@@ -274,7 +287,10 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
-        if let underPageTexture, let backgroundPipeline {
+        let activeUnderPageTexture = direction > 0
+            ? (forwardUnderPageTexture ?? underPageTexture)
+            : (backwardUnderPageTexture ?? underPageTexture)
+        if let underPageTexture = activeUnderPageTexture, let backgroundPipeline {
             encoder.setRenderPipelineState(backgroundPipeline)
             encoder.setVertexBuffer(uniformBuffer, offset: 0, index: 0)
             encoder.setFragmentTexture(underPageTexture, index: 0)
