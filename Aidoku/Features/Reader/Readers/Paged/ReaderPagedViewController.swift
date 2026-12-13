@@ -204,6 +204,10 @@ class ReaderPagedViewController: BaseObservingViewController {
             usesDoublePages = size.width > size.height
             refreshChapter(startPage: currentPage)
         }
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self else { return }
+            self.updatePageCurlGestureAvailability(for: self.pageViewController.viewControllers?.first)
+        }
     }
 }
 
@@ -628,6 +632,7 @@ extension ReaderPagedViewController {
             secondPage: secondPage,
             direction: readingMode == .rtl ? .rtl : .ltr
         )
+        controller.centerSpineEnabled = readingMode != .vertical
         controller.onCenterSpinePageTurn = { [weak self] _, draggedRight in
             guard let self, !self.isTransitioning else { return }
 
