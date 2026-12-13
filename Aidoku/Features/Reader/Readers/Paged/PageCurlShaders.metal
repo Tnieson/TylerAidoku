@@ -45,8 +45,7 @@ vertex CurlVertexOut pageCurlVertex(uint vertexID [[vertex_id]],
         depth = 0.0;
     }
 
-    float aspect = max(uniforms.progress.z, 0.1);
-    float2 finalPosition = float2(mix(x, curledX, step(0.0001, distanceFromFold)) / aspect, y);
+    float2 finalPosition = float2(mix(x, curledX, step(0.0001, distanceFromFold)), y);
     CurlVertexOut out;
     out.position = float4(finalPosition.x, finalPosition.y, depth * 0.18, 1.0);
     out.uv = uv;
