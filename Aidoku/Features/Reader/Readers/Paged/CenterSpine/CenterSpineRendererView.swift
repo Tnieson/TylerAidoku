@@ -41,6 +41,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     private var indexBuffer: MTLBuffer?
     private var indexCount = 0
     private var pageTextures: [MTLTexture?] = [nil, nil]
+    private var pageBackTextures: [MTLTexture?] = [nil, nil]
     private var curlProgress: [Float] = [0, 0]
     private var curlDirection: [Float] = [-1, 1]
     private var activePage: Int?
@@ -119,8 +120,35 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         setNeedsDisplay()
     }
 
+    /// Supplies the reverse-side artwork for each physical page leaf.
+    /// Pass nil when the reverse side is blank paper.
+    func setPageBacks(left: UIImage?, right: UIImage?) {
+        guard let device else { return }
+        let loader = MTKTextureLoader(device: device)
+        let options: [MTKTextureLoader.Option: Any] = [
+            .SRGB: false,
+            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue),
+            .origin: MTKTextureLoader.Origin.topLeft
+        ]
+        pageBackTextures[0] = left?.cgImage.flatMap { try? loader.newTexture(cgImage: $0, options: options) }
+        pageBackTextures[1] = right?.cgImage.flatMap { try? loader.newTexture(cgImage: $0, options: options) }
+        setNeedsDisplay()
+    }
+
     func setPageTextures(left: MTLTexture?, right: MTLTexture?) {
         pageTextures = [left, right]
+        pageBackTextures = [nil, nil]
+        setNeedsDisplay()
+    }
+
+    func setPageTextures(
+        left: MTLTexture?,
+        leftBack: MTLTexture?,
+        right: MTLTexture?,
+        rightBack: MTLTexture?
+    ) {
+        pageTextures = [left, right]
+        pageBackTextures = [leftBack, rightBack]
         setNeedsDisplay()
     }
 
@@ -230,6 +258,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             encoder.setVertexBuffer(vertexBuffer, offset: 0, index: 0)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
             encoder.setFragmentTexture(texture, index: 0)
+            encoder.setFragmentTexture(pageBackTextures[pageIndex], index: 1)
             encoder.drawIndexedPrimitives(
                 type: .triangle,
                 indexCount: indexCount,
