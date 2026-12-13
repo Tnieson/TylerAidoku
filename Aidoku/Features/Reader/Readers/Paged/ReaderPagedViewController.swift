@@ -1281,7 +1281,10 @@ extension ReaderPagedViewController: UIPageViewControllerDelegate {
         // UIKit's spineLocation callback is not an orientation-switch mechanism:
         // a change of layout recreates the page controller in move(toPage:).
         let page = max(0, min(currentPage, displayPageCount + 1))
-        if usesCenterSpine {
+        // Read the controller's stored configuration, not the current bounds:
+        // during rotation UIKit can ask the old controller for its spine before
+        // move(toPage:) replaces it with one built for the new orientation.
+        if pageViewController.isDoubleSided {
             // A newly presented reader may not have chapter pages yet. The
             // center-spine builder supplies a valid two-controller placeholder
             // pair until the real pages are installed.
