@@ -18,6 +18,7 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     private let pageStack = UIStackView()
     // Leave a visible gutter between facing pages, as in a physical book.
     private let pageGutter: CGFloat = 12
+    private var centerSpineRenderer: CenterSpineRendererView?
     let firstPageController: ReaderPageViewController
     let secondPageController: ReaderPageViewController
 
@@ -35,7 +36,8 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     var direction: Direction {
         didSet {
             if direction != oldValue {
-                pageStack.addArrangedSubview(pageStack.subviews[0])
+                pageStack.addArrangedSubview(pageStack.arrangedSubviews[0])
+                updateCenterSpinePages()
             }
         }
     }
@@ -67,6 +69,38 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         pageStack.translatesAutoresizingMaskIntoConstraints = false
         zoomView.addSubview(pageStack)
         zoomView.zoomView = pageStack
+
+        if MTLCreateSystemDefaultDevice() != nil {
+            let renderer = CenterSpineRendererView(frame: .zero)
+            renderer.translatesAutoresizingMaskIntoConstraints = false
+            renderer.isHidden = true
+            renderer.isUserInteractionEnabled = false
+            renderer.onPageTurn = { [weak self] leaf, draggedRight in
+                self?.reportCenterSpinePageTurn(leaf: leaf, draggedRight: draggedRight)
+            }
+            renderer.onCurlStateChanged = { [weak self, weak renderer] isCurling in
+                guard let self, let renderer else { return }
+                if isCurling {
+                    self.updateCenterSpinePages()
+                }
+                renderer.isHidden = !isCurling
+            }
+            renderer.canBeginPageTurn = { [weak self, weak renderer] in
+                guard let self, let renderer else { return false }
+                return self.zoomView.zoomScale <= 1.01
+                    && !self.zoomView.zoomEnabled
+                    && renderer.hasPages
+            }
+            renderer.attachPanGesture(to: zoomView)
+            pageStack.addSubview(renderer)
+            NSLayoutConstraint.activate([
+                renderer.topAnchor.constraint(equalTo: pageStack.topAnchor),
+                renderer.leadingAnchor.constraint(equalTo: pageStack.leadingAnchor),
+                renderer.trailingAnchor.constraint(equalTo: pageStack.trailingAnchor),
+                renderer.bottomAnchor.constraint(equalTo: pageStack.bottomAnchor)
+            ])
+            centerSpineRenderer = renderer
+        }
 
         firstReloadButton.isHidden = true
         firstReloadButton.setTitle(NSLocalizedString("RELOAD"), for: .normal)
@@ -169,10 +203,16 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             }
         }
         NSLayoutConstraint.activate(pageLayoutConstraints)
+        if let centerSpineRenderer {
+            pageStack.bringSubviewToFront(centerSpineRenderer)
+        }
+        updateCenterSpinePages()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        centerSpineRenderer?.resetCurl()
+        centerSpineRenderer?.isHidden = true
         NSLayoutConstraint.deactivate(pageLayoutConstraints)
         for controller in [firstPageController, secondPageController] {
             guard
@@ -226,7 +266,20 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             } else {
                 reloadButton.isHidden = true
             }
+            self.updateCenterSpinePages()
         }
+    }
+
+    private func updateCenterSpinePages() {
+        guard
+            let renderer = centerSpineRenderer,
+            let firstImage = firstPageController.pageView?.imageView.image,
+            let secondImage = secondPageController.pageView?.imageView.image
+        else { return }
+
+        let leftImage = direction == .ltr ? firstImage : secondImage
+        let rightImage = direction == .ltr ? secondImage : firstImage
+        renderer.setPages(left: leftImage, right: rightImage)
     }
 
     @objc func reload(_ sender: UIButton) {
