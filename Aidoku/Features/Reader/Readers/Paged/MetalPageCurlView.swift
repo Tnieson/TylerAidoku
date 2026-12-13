@@ -54,6 +54,51 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         backPageImage = back
     }
 
+    /// Combines two page images into one sheet so the center gutter travels with the curl.
+    /// The first image is placed on the left and the second on the right.
+    func setSpreadImages(first: UIImage?, second: UIImage?, gutter: CGFloat = 12) {
+        guard let first, let second else {
+            setPageImages(front: first ?? second, back: nil)
+            return
+        }
+
+        let gap = max(0, gutter)
+        let size = CGSize(
+            width: first.size.width + gap + second.size.width,
+            height: max(first.size.height, second.size.height)
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let spread = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+
+            let firstRect = CGRect(
+                x: 0,
+                y: (size.height - first.size.height) / 2,
+                width: first.size.width,
+                height: first.size.height
+            )
+            let secondRect = CGRect(
+                x: first.size.width + gap,
+                y: (size.height - second.size.height) / 2,
+                width: second.size.width,
+                height: second.size.height
+            )
+            first.draw(in: firstRect)
+            second.draw(in: secondRect)
+        }
+
+        // A blank reverse side is intentional for the first prototype.
+        let blankBack = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+        }
+        setPageImages(front: spread, back: blankBack)
+    }
+
     required init(coder: NSCoder) {
         super.init(coder: coder)
         configureMetal()
