@@ -72,6 +72,19 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         zoomView.addSubview(pageStack)
         zoomView.zoomView = pageStack
 
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pageImageDidUpdate(_:)),
+            name: ReaderPageViewController.imageDidUpdateNotification,
+            object: firstPageController
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pageImageDidUpdate(_:)),
+            name: ReaderPageViewController.imageDidUpdateNotification,
+            object: secondPageController
+        )
+
         if MTLCreateSystemDefaultDevice() != nil {
             let renderer = CenterSpineRendererView(frame: .zero)
             renderer.translatesAutoresizingMaskIntoConstraints = false
@@ -272,6 +285,10 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         }
     }
 
+    @objc private func pageImageDidUpdate(_ notification: Notification) {
+        updateCenterSpinePages()
+    }
+
     private func updateCenterSpinePages() {
         guard
             let renderer = centerSpineRenderer,
@@ -305,6 +322,10 @@ class ReaderDoublePageViewController: BaseObservingViewController {
                 setPage(secondPage, for: .second)
             }
         }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     private func updateDoubleTapZoomSetting() {
