@@ -23,10 +23,11 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
     private struct Uniforms {
         var pageOrigin: Float
         var pageWidth: Float
+        var pageHeight: Float
         var progress: Float
         var direction: Float
         var gutter: Float
-        var padding: SIMD3<Float> = .zero
+        var padding: SIMD2<Float> = .zero
     }
 
     private let meshColumns = 48
@@ -35,6 +36,7 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
 
     private var pipelineState: MTLRenderPipelineState?
     private var commandQueue: MTLCommandQueue?
+    private let spineShadow = CAGradientLayer()
     private var indexBuffer: MTLBuffer?
     private var indexCount = 0
     private var pageTextures: [MTLTexture?] = [nil, nil]
@@ -67,6 +69,16 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         enableSetNeedsDisplay = true
         delegate = self
 
+        spineShadow.colors = [
+            UIColor.black.withAlphaComponent(0.34).cgColor,
+            UIColor.black.withAlphaComponent(0.08).cgColor,
+            UIColor.black.withAlphaComponent(0.34).cgColor
+        ]
+        spineShadow.locations = [0, 0.5, 1]
+        spineShadow.startPoint = CGPoint(x: 0, y: 0.5)
+        spineShadow.endPoint = CGPoint(x: 1, y: 0.5)
+        layer.addSublayer(spineShadow)
+
         guard let device else { return }
         commandQueue = device.makeCommandQueue()
         buildIndexBuffer(device: device)
@@ -75,6 +87,16 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         pan.delegate = self
         addGestureRecognizer(pan)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        spineShadow.frame = CGRect(
+            x: bounds.midX - gutterWidth / 2,
+            y: 0,
+            width: gutterWidth,
+            height: bounds.height
+        )
     }
 
     /// Supplies the current facing pages. Images are uploaded as Metal textures.
@@ -186,11 +208,18 @@ final class CenterSpineRendererView: MTKView, MTKViewDelegate, UIGestureRecogniz
             ) else { continue }
 
             let gutter = Float(min(gutterWidth / max(bounds.width, 1), 0.08))
-            let origin: Float = pageIndex == 0 ? -1 : gutter
-            let width: Float = 1 - gutter
+            let leafSpan = 1 - gutter
+            let leafCenter: Float = pageIndex == 0 ? (-1 - gutter) / 2 : (gutter + 1) / 2
+            let leafAspect = Float(max(bounds.width / 2, 1) / max(bounds.height, 1))
+            let imageAspect = Float(texture.width) / Float(max(texture.height, 1))
+            let widthScale = min(1, imageAspect / max(leafAspect, 0.001))
+            let heightScale = min(1, leafAspect / max(imageAspect, 0.001))
+            let pageWidth = leafSpan * widthScale
+            let origin = leafCenter - pageWidth / 2
             var uniforms = Uniforms(
                 pageOrigin: origin,
-                pageWidth: width,
+                pageWidth: pageWidth,
+                pageHeight: heightScale,
                 progress: curlProgress[pageIndex],
                 direction: curlDirection[pageIndex],
                 gutter: gutter
