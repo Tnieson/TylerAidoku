@@ -134,7 +134,9 @@ extension LocalFileImportView.ContentView {
             }
             .sheet(isPresented: $importing) {
                 DocumentPickerView(
-                    allowedContentTypes: [.init(filenameExtension: "cbz")!, .zip],
+                    // Accept files from providers that report ZIP archives using varying UTTypes.
+                    // The importer validates the .cbz/.zip extension before reading the archive.
+                    allowedContentTypes: [.item],
                     onDocumentsPicked: { urls in
                         guard let url = urls.first else {
                             loadingImport = false
