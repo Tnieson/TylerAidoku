@@ -26,8 +26,6 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     private var progress: Float = 0
     private var direction: Float = 1
     private var radius: Float = 0.12
-    private var isDragging = false
-    private var dragStart: CGPoint = .zero
     private var uniforms = Uniforms(
         progress: SIMD4<Float>(0, 1, 0, 0),
         geometry: SIMD4<Float>(0.12, 1, 0, 0)
@@ -89,14 +87,11 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         let translation = gesture.translation(in: self)
         switch gesture.state {
         case .began:
-            isDragging = true
-            dragStart = gesture.location(in: self)
             direction = translation.x <= 0 ? 1 : -1
         case .changed:
             let distance = abs(translation.x)
             setCurl(progress: distance / max(bounds.width, 1), forward: translation.x <= 0)
         case .ended, .cancelled, .failed:
-            isDragging = false
             let velocity = gesture.velocity(in: self).x
             let completed = progress > 0.35 || (direction > 0 ? velocity < -450 : velocity > 450)
             if completed {
@@ -140,6 +135,7 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
         encoder.setRenderPipelineState(pipeline)
+        encoder.setFrontFacing(.clockwise)
         encoder.setVertexBuffer(uniformBuffer, offset: 0, index: 0)
         encoder.setFragmentTexture(frontTexture, index: 0)
         encoder.setFragmentTexture(backTexture ?? frontTexture, index: 1)
