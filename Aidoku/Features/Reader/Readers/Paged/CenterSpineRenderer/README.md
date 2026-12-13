@@ -47,5 +47,7 @@ Do not copy Panels' proprietary implementation. Implement the observed interacti
 - Gestures beginning in the center gutter are rejected so the spine remains stationary and non-interactive.
 - Page undersides are intentionally rendered as plain, opaque warm paper; no reverse-side manga images are required.
 - Added eased completion and snap-back animations driven by a display link.
+- Added a double-page controller event bridge and mapped its completed-turn direction into the existing RTL/LTR page-index navigation path.
+- The renderer gesture is not yet installed over the live page views. That presentation/gesture layer must preserve the existing zoom, OCR/dictionary interactions, reload controls, and page-view hit testing before it can be enabled.
 - Full book-turn geometry and device-level tuning remain outstanding.
 - No build has been started, and no simulator or device behavior has been verified. The normal reader path and fallback have not been changed.
