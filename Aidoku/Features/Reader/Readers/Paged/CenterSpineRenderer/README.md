@@ -45,7 +45,7 @@ Do not copy Panels' proprietary implementation. Implement the observed interacti
 - Added an `onPageTurn` callback seam; it is not connected to Aidoku navigation.
 - Replaced the initial placeholder bend with a cylindrical page-wrap approximation and shaded curl surface.
 - Gestures beginning in the center gutter are rejected so the spine remains stationary and non-interactive.
-- Added optional reverse-side textures for each leaf; blank backs use an opaque paper texture. The renderer mirrors the reverse texture when viewed from behind.
+- Page undersides are intentionally rendered as plain, opaque warm paper; no reverse-side manga images are required.
 - Added eased completion and snap-back animations driven by a display link.
-- Reverse-side textures are accepted by the renderer API, but Aidoku's live page-loading/navigation path has not yet been wired to provide them. Full book-turn geometry and device-level tuning remain outstanding.
+- Full book-turn geometry and device-level tuning remain outstanding.
 - No build has been started, and no simulator or device behavior has been verified. The normal reader path and fallback have not been changed.
