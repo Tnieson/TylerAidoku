@@ -21,6 +21,7 @@ struct CenterSpineVertexOut {
     float4 position [[position]];
     float2 textureCoordinate;
     float depth;
+    float curlAngle;
 };
 
 vertex CenterSpineVertexOut centerSpineVertex(
@@ -30,26 +31,35 @@ vertex CenterSpineVertexOut centerSpineVertex(
     CenterSpineVertexOut out;
     float u = in.position.x;
     float v = in.position.y;
-
     float progress = clamp(uniforms.progress, 0.0, 1.0);
-    float edgeU = uniforms.curlFromLeft > 0.5 ? (1.0 - u) : u;
+
+    // Measure from the leaf's outside edge. The page remains flat until the
+    // moving curl reaches that point, then wraps around a virtual cylinder.
+    float edgeDistance = uniforms.curlFromLeft > 0.5 ? (1.0 - u) : u;
     float curlStart = 1.0 - progress;
     float curlT = progress > 0.0001
-        ? clamp((edgeU - curlStart) / max(progress, 0.0001), 0.0, 1.0)
+        ? clamp((edgeDistance - curlStart) / max(progress, 0.0001), 0.0, 1.0)
         : 0.0;
     float angle = curlT * M_PI_F;
 
-    // A lightweight cylindrical approximation. The two meshes deform
-    // independently; their origins leave the center gutter untouched.
-    float displacement = (1.0 - cos(angle)) * progress * 0.20;
-    float depth = sin(angle) * progress * 0.18;
-    float curledU = u + uniforms.direction * displacement;
+    float radius = max(progress / M_PI_F, 0.0001);
+    float mappedDistance = curlStart + radius * sin(angle);
+    float curledEdgeDistance = edgeDistance <= curlStart ? edgeDistance : mappedDistance;
+    float localU = uniforms.curlFromLeft > 0.5
+        ? (1.0 - curledEdgeDistance)
+        : curledEdgeDistance;
 
-    float x = uniforms.pageOrigin + curledU * uniforms.pageWidth;
+    // The cylinder's depth creates the raised page edge and a changing
+    // highlight. Drag direction controls which way the leaf rolls.
+    float depth = curlT > 0.0 ? radius * (1.0 - cos(angle)) : 0.0;
+    float x = uniforms.pageOrigin + localU * uniforms.pageWidth;
     float y = (1.0 - (v * 2.0)) * uniforms.pageHeight;
+    x += uniforms.direction * depth * 0.10;
+
     out.position = float4(x, y, depth, 1.0);
     out.textureCoordinate = in.textureCoordinate;
     out.depth = depth;
+    out.curlAngle = angle;
     return out;
 }
 
@@ -58,8 +68,15 @@ fragment float4 centerSpineFragment(
     texture2d<float> pageTexture [[texture(0)]]
 ) {
     constexpr sampler pageSampler(address::clamp_to_edge, filter::linear);
-    float4 color = pageTexture.sample(pageSampler, in.textureCoordinate);
-    float shade = 1.0 - clamp(in.depth * 1.6, 0.0, 0.28);
-    color.rgb *= shade;
-    return color;
+    float4 printedSide = pageTexture.sample(pageSampler, in.textureCoordinate);
+
+    // The reverse-facing portion reads as the unprinted paper underside
+    // until a true reverse-page texture is supplied by the reader.
+    float isBack = step(M_PI_F * 0.5, in.curlAngle);
+    float3 paper = float3(0.94, 0.92, 0.87);
+    float3 surface = mix(printedSide.rgb, paper, isBack);
+
+    float cylinderLight = 0.90 + 0.10 * cos(in.curlAngle);
+    float edgeShade = 1.0 - clamp(in.depth * 2.0, 0.0, 0.30);
+    return float4(surface * cylinderLight * edgeShade, printedSide.a);
 }
