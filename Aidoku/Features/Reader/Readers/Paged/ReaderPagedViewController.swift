@@ -416,17 +416,129 @@ extension ReaderPagedViewController {
         }
 
         let previousViewControllers = pageViewController.viewControllers ?? []
-        pageViewController.setViewControllers(
-            [targetViewController],
-            direction: forward ? .forward : .reverse,
-            animated: animated
-        ) { completed in
-            self.pageViewController(
-                self.pageViewController,
-                didFinishAnimating: true,
-                previousViewControllers: previousViewControllers,
-                transitionCompleted: completed
-            )
+        if animated,
+           usesDoublePages,
+           previousViewControllers.first is ReaderDoublePageViewController,
+           targetViewController is ReaderDoublePageViewController {
+            let snapshot = pageViewController.view.snapshotView(afterScreenUpdates: false)
+            pageViewController.setViewControllers(
+                [targetViewController],
+                direction: forward ? .forward : .reverse,
+                animated: false
+            ) { completed in
+                guard completed, let snapshot else {
+                    self.pageViewController(
+                        self.pageViewController,
+                        didFinishAnimating: true,
+                        previousViewControllers: previousViewControllers,
+                        transitionCompleted: completed
+                    )
+                    return
+                }
+                self.animateFoldedSpread(snapshot: snapshot, forward: forward) {
+                    self.pageViewController(
+                        self.pageViewController,
+                        didFinishAnimating: true,
+                        previousViewControllers: previousViewControllers,
+                        transitionCompleted: true
+                    )
+                }
+            }
+        } else {
+            pageViewController.setViewControllers(
+                [targetViewController],
+                direction: forward ? .forward : .reverse,
+                animated: animated
+            ) { completed in
+                self.pageViewController(
+                    self.pageViewController,
+                    didFinishAnimating: true,
+                    previousViewControllers: previousViewControllers,
+                    transitionCompleted: completed
+                )
+            }
+        }
+    }
+
+    /// Animates a double-page spread as one sheet folding at its center.
+    /// The destination spread is installed underneath before the outgoing halves fold away.
+    private func animateFoldedSpread(
+        snapshot: UIView,
+        forward: Bool,
+        completion: @escaping () -> Void
+    ) {
+        let bounds = pageViewController.view.bounds
+        guard bounds.width > 0, bounds.height > 0 else {
+            completion()
+            return
+        }
+
+        let renderer = UIGraphicsImageRenderer(bounds: bounds)
+        let image = renderer.image { context in
+            snapshot.drawHierarchy(in: bounds, afterScreenUpdates: false)
+        }
+        snapshot.removeFromSuperview()
+
+        guard let cgImage = image.cgImage else {
+            completion()
+            return
+        }
+
+        let scale = image.scale
+        let pixelWidth = cgImage.width
+        let pixelHeight = cgImage.height
+        let leftRect = CGRect(x: 0, y: 0, width: pixelWidth / 2, height: pixelHeight)
+        let rightRect = CGRect(x: pixelWidth / 2, y: 0, width: pixelWidth - pixelWidth / 2, height: pixelHeight)
+        guard
+            let leftCG = cgImage.cropping(to: leftRect),
+            let rightCG = cgImage.cropping(to: rightRect)
+        else {
+            completion()
+            return
+        }
+
+        let leftView = UIImageView(image: UIImage(cgImage: leftCG, scale: scale, orientation: image.imageOrientation))
+        let rightView = UIImageView(image: UIImage(cgImage: rightCG, scale: scale, orientation: image.imageOrientation))
+        let halfWidth = bounds.width / 2
+        leftView.frame = CGRect(x: 0, y: 0, width: halfWidth, height: bounds.height)
+        rightView.frame = CGRect(x: halfWidth, y: 0, width: bounds.width - halfWidth, height: bounds.height)
+        leftView.contentMode = .scaleToFill
+        rightView.contentMode = .scaleToFill
+        leftView.layer.anchorPoint = CGPoint(x: 1, y: 0.5)
+        leftView.layer.position = CGPoint(x: halfWidth, y: bounds.midY)
+        rightView.layer.anchorPoint = CGPoint(x: 0, y: 0.5)
+        rightView.layer.position = CGPoint(x: halfWidth, y: bounds.midY)
+
+        let overlay = UIView(frame: bounds)
+        overlay.isUserInteractionEnabled = false
+        overlay.backgroundColor = .clear
+        overlay.layer.sublayerTransform.m34 = -1 / 900
+        overlay.addSubview(leftView)
+        overlay.addSubview(rightView)
+        pageViewController.view.addSubview(overlay)
+
+        let sign: CGFloat = forward ? -1 : 1
+        leftView.layer.transform = CATransform3DIdentity
+        rightView.layer.transform = CATransform3DIdentity
+        leftView.layer.shadowColor = UIColor.black.cgColor
+        rightView.layer.shadowColor = UIColor.black.cgColor
+        leftView.layer.shadowOpacity = 0.18
+        rightView.layer.shadowOpacity = 0.18
+        leftView.layer.shadowRadius = 12
+        rightView.layer.shadowRadius = 12
+
+        UIView.animate(
+            withDuration: 0.42,
+            delay: 0,
+            options: [.curveEaseInOut, .beginFromCurrentState]
+        ) {
+            leftView.layer.transform = CATransform3DMakeRotation(sign * .pi / 2, 0, 1, 0)
+            rightView.layer.transform = CATransform3DMakeRotation(-sign * .pi / 2, 0, 1, 0)
+            leftView.alpha = 0.15
+            rightView.alpha = 0.15
+        } completion: { _ in
+            overlay.removeFromSuperview()
+            completion()
         }
     }
 
