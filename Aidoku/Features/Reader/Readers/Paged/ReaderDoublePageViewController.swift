@@ -20,7 +20,10 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     // Leave a visible gutter between facing pages, as in a physical book.
     private let pageGutter: CGFloat = 12
     private var centerSpineRenderer: CenterSpineRendererView?
-    var hasCenterSpineRenderer: Bool { centerSpineRenderer != nil }
+    var centerSpineEnabled = true
+    var hasCenterSpineRenderer: Bool {
+        centerSpineRenderer != nil && centerSpineEnabled && view.bounds.width > view.bounds.height
+    }
     let firstPageController: ReaderPageViewController
     let secondPageController: ReaderPageViewController
 
@@ -98,7 +101,9 @@ class ReaderDoublePageViewController: BaseObservingViewController {
             }
             renderer.canBeginPageTurn = { [weak self, weak renderer] in
                 guard let self, let renderer else { return false }
-                return self.zoomView.zoomScale <= 1.01
+                return self.centerSpineEnabled
+                    && self.view.bounds.width > self.view.bounds.height
+                    && self.zoomView.zoomScale <= 1.01
                     && !self.zoomView.zoomEnabled
                     && renderer.hasPages
             }
