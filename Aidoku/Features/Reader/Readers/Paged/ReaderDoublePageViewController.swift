@@ -41,7 +41,9 @@ class ReaderDoublePageViewController: BaseObservingViewController {
     var direction: Direction {
         didSet {
             if direction != oldValue {
-                pageStack.addArrangedSubview(pageStack.arrangedSubviews[0])
+                if let firstView = pageStack.arrangedSubviews.first {
+                    pageStack.addArrangedSubview(firstView)
+                }
                 updateCenterSpinePages()
             }
         }
