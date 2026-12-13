@@ -4,10 +4,11 @@ using namespace metal;
 struct CenterSpineUniforms {
     float pageOrigin;
     float pageWidth;
+    float pageHeight;
     float progress;
     float direction;
     float gutter;
-    float3 padding;
+    float2 padding;
 };
 
 struct CenterSpineVertexIn {
@@ -43,7 +44,7 @@ vertex CenterSpineVertexOut centerSpineVertex(
     float curledU = u + uniforms.direction * displacement;
 
     float x = uniforms.pageOrigin + curledU * uniforms.pageWidth;
-    float y = 1.0 - (v * 2.0);
+    float y = (1.0 - (v * 2.0)) * uniforms.pageHeight;
     out.position = float4(x, y, depth, 1.0);
     out.textureCoordinate = in.textureCoordinate;
     out.depth = depth;
