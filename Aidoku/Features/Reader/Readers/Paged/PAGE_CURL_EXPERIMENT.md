@@ -39,3 +39,11 @@ Both adjacent directions are prepared. The existing reading-mode mapping chooses
 Double-page snapshots explicitly install both page views into the spread stack before capture so offscreen adjacent spreads are not accidentally captured as blank. Vertical reading mode continues to use the existing reader.
 
 This is an integration prototype, not a verified production reader. Gesture arbitration with UIKit, snapshot fidelity, texture orientation, Metal shader compilation, and real-device performance still require an Xcode build and device test. Keep the native page-curl path available as the fallback until those checks pass.
+
+## Gesture and snapshot hardening
+
+The custom horizontal recognizer is now the sole page-turn gesture for this prototype; UIKit's native page-curl recognizers are disabled for horizontal paged reading, while programmatic page navigation remains intact. The custom recognizer can recognize alongside an unzoomed page scroll view, does not cancel ordinary touches, and refuses turns when there is no adjacent page in that direction. Vertical mode does not install the custom turn gesture.
+
+Double-page snapshots now capture the full reader viewport rather than stretching the narrower page-stack bounds to screen size. This preserves page proportions and the visible center gutter. The back face defaults to a blank white texture, and the Metal view pauses rendering while hidden.
+
+Still unverified: Xcode/Metal compilation, gesture arbitration on device, visual texture orientation, and actual page-turn feel/performance. This work remains isolated on the experiment branch; the stable baseline is unchanged.
