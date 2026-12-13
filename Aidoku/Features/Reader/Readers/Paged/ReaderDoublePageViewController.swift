@@ -16,6 +16,8 @@ class ReaderDoublePageViewController: BaseObservingViewController {
 
     lazy var zoomView = ZoomableScrollView(frame: view.bounds)
     private let pageStack = UIStackView()
+    // Leave a visible gutter between facing pages, as in a physical book.
+    private let pageGutter: CGFloat = 12
     let firstPageController: ReaderPageViewController
     let secondPageController: ReaderPageViewController
 
@@ -53,6 +55,7 @@ class ReaderDoublePageViewController: BaseObservingViewController {
         pageStack.axis = .horizontal
         pageStack.distribution = .fillEqually
         pageStack.alignment = .center
+        pageStack.spacing = pageGutter
         pageStack.translatesAutoresizingMaskIntoConstraints = false
         zoomView.addSubview(pageStack)
         zoomView.zoomView = pageStack
