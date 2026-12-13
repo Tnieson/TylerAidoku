@@ -597,11 +597,26 @@ extension ReaderPagedViewController {
             canDisplayAsDoublePage(page),
             canDisplayAsDoublePage(page + 1)
         else { return nil }
-        return ReaderDoublePageViewController(
+        let controller = ReaderDoublePageViewController(
             firstPage: firstPage,
             secondPage: secondPage,
             direction: readingMode == .rtl ? .rtl : .ltr
         )
+        controller.onCenterSpinePageTurn = { [weak self] _, draggedRight in
+            guard let self, !self.isTransitioning else { return }
+
+            // A double-page turn advances or retreats by one complete spread.
+            // Translate physical finger direction into Aidoku's logical reading
+            // direction before using the existing page/progress path.
+            let movingForward = self.readingMode == .rtl
+                ? draggedRight
+                : !draggedRight
+            let delta = movingForward
+                ? (self.readingMode == .rtl ? -2 : 2)
+                : (self.readingMode == .rtl ? 2 : -2)
+            self.move(toPage: self.currentPage + delta, animated: false)
+        }
+        return controller
     }
 
     private func handleAspectRatioUpdate(from source: ReaderPageViewController) {
