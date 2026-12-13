@@ -22,6 +22,8 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
     private var commandQueue: MTLCommandQueue?
     private var frontTexture: MTLTexture?
     private var backTexture: MTLTexture?
+    private var underPageTexture: MTLTexture?
+    private var backgroundPipeline: MTLRenderPipelineState?
     private var uniformBuffer: MTLBuffer?
     private var progress: Float = 0
     private var direction: Float = 1
@@ -46,6 +48,11 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
     var backPageImage: UIImage? {
         didSet { backTexture = makeTexture(from: backPageImage) }
+    }
+
+    /// The next page or spread shown beneath the curling sheet.
+    var underPageImage: UIImage? {
+        didSet { underPageTexture = makeTexture(from: underPageImage) }
     }
 
     /// Allows the host reader to replace both sides of the rendered sheet together.
@@ -126,12 +133,20 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
         if let library = device.makeDefaultLibrary(),
            let vertex = library.makeFunction(name: "pageCurlVertex"),
-           let fragment = library.makeFunction(name: "pageCurlFragment") {
+           let fragment = library.makeFunction(name: "pageCurlFragment"),
+           let backgroundVertex = library.makeFunction(name: "pageBackgroundVertex"),
+           let backgroundFragment = library.makeFunction(name: "pageBackgroundFragment") {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = vertex
             descriptor.fragmentFunction = fragment
             descriptor.colorAttachments[0].pixelFormat = colorPixelFormat
             pipeline = try? device.makeRenderPipelineState(descriptor: descriptor)
+
+            let backgroundDescriptor = MTLRenderPipelineDescriptor()
+            backgroundDescriptor.vertexFunction = backgroundVertex
+            backgroundDescriptor.fragmentFunction = backgroundFragment
+            backgroundDescriptor.colorAttachments[0].pixelFormat = colorPixelFormat
+            backgroundPipeline = try? device.makeRenderPipelineState(descriptor: backgroundDescriptor)
         }
 
         uniformBuffer = device.makeBuffer(
@@ -241,6 +256,13 @@ final class MetalPageCurlView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
 
         guard let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else { return }
+        if let underPageTexture, let backgroundPipeline {
+            encoder.setRenderPipelineState(backgroundPipeline)
+            encoder.setVertexBuffer(uniformBuffer, offset: 0, index: 0)
+            encoder.setFragmentTexture(underPageTexture, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+        }
+
         encoder.setRenderPipelineState(pipeline)
         encoder.setFrontFacing(.clockwise)
         encoder.setVertexBuffer(uniformBuffer, offset: 0, index: 0)
