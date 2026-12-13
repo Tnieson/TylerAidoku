@@ -83,6 +83,6 @@ fragment float4 centerSpineFragment(
 
     float cylinderLight = 0.90 + 0.10 * cos(in.curlAngle);
     float edgeShade = 1.0 - clamp(in.depth * 2.0, 0.0, 0.30);
-    float alpha = mix(printedSide.a, reverseSide.a, isBack);
+    float alpha = mix(printedSide.a, 1.0, isBack);
     return float4(surface * cylinderLight * edgeShade, alpha);
 }
